@@ -23,7 +23,8 @@ CREATE TABLE IF NOT EXISTS providers (
     last_refresh TEXT,
     last_epg_refresh TEXT,
     last_error TEXT,
-    created_at TEXT
+    created_at TEXT,
+    max_connections INTEGER
 );
 
 CREATE TABLE IF NOT EXISTS groups (
@@ -121,6 +122,10 @@ DEFAULT_SETTINGS = {
     "dummy_days": "2",
     "epg_past_hours": "12",
     "epg_future_days": "7",
+    # Connection watch: how often to ask providers how many connections are in use (0 = off),
+    # and where to send a notification when one is full (blank = dashboard only).
+    "conn_check_seconds": "60",
+    "alert_url": "",
 }
 
 
@@ -177,6 +182,9 @@ def _migrate(conn: sqlite3.Connection) -> None:
     cols = {r["name"] for r in conn.execute("PRAGMA table_info(groups)")}
     if "added_later" not in cols:
         conn.execute("ALTER TABLE groups ADD COLUMN added_later INTEGER NOT NULL DEFAULT 0")
+    pcols = {r["name"] for r in conn.execute("PRAGMA table_info(providers)")}
+    if "max_connections" not in pcols:
+        conn.execute("ALTER TABLE providers ADD COLUMN max_connections INTEGER")
 
 
 def get_settings(conn: sqlite3.Connection) -> dict:

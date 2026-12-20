@@ -8,6 +8,8 @@ new event groups through automatically.
   the big events), it's shown automatically; new groups **below** it start hidden. Your own choices always win.
 - **Xtream login too.** Apps like TiviMate can log in to CoalTV as an Xtream Codes account instead of using the
   links (live TV only).
+- **Connection warnings.** Set each provider's max connections; the dashboard shows how many are in use right now
+  and can send a phone notification (Home Assistant, ntfy or Discord) when one is full.
 - **Both providers in one link**, each labeled (`A | Sports`, `B | Sports`), with stable channel numbers.
 - **Direct stream links.** Apps play straight from the provider; nothing is proxied or re-streamed.
 - **Dummy guide** for channels without guide data. Reads the event and time out of names like
@@ -69,6 +71,13 @@ is the same merged XMLTV. When the app plays a channel, CoalTV answers with a re
 link, so the video still comes straight from the provider. CoalTV must be reachable from the app to start a channel.
 Movies, series and catch-up are not served.
 
+**Connection warnings.** On the provider page, enter your plan's *Max connections*. *Check with provider* shows
+what the provider reports, so you can confirm it. CoalTV then asks each provider every minute how many connections
+are in use (the provider's own count, so it covers every device). The dashboard shows it live and the tab title
+starts with ⚠ when a provider is full. Add a *Notification address* in Settings to also get a notification on your
+phone: a Home Assistant webhook (CoalTV posts JSON with `title` and `message`), an ntfy topic URL, or a Discord
+webhook. You're notified once each time a provider fills up.
+
 **Keep the output links private.** They contain your provider logins (inside the stream URLs). If one leaks,
 use *Generate new links* in Settings.
 
@@ -101,6 +110,7 @@ Code map:
 | `app/sync.py` | Applies a lineup: group rules, anchor logic, stable channel numbers |
 | `app/output.py` | Builds the merged M3U and XMLTV files |
 | `app/xtream_out.py` | Answers as an Xtream Codes server (live TV) |
+| `app/connections.py` | Checks connections in use per provider and sends warnings |
 | `app/dummy.py` | Reads events out of channel names; makes dummy guide blocks |
 | `app/service.py` | Scheduled refreshes and batched rebuilds |
 | `app/main.py` | Web UI routes, small JSON API, output links |

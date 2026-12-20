@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Settings · CoalTV{% endblock %}
+
 {% block content %}
 <section class="card narrow">
   <h2>Settings</h2>
@@ -11,6 +12,22 @@
     <label>Guide: hours of past shows to keep <input name="epg_past_hours" type="number" min="0" value="{{ settings.epg_past_hours }}"></label>
     <label>Guide: days ahead to include <input name="epg_future_days" type="number" min="1" max="14" value="{{ settings.epg_future_days }}"></label>
     <div><button class="btn primary">Save</button></div>
+  </form>
+</section>
+
+<section class="card narrow">
+  <h2>Connection warnings</h2>
+  <p class="muted small">CoalTV asks each provider how many connections are in use and compares that with the max you set on
+    the provider. The dashboard shows it live. To also get a phone notification when a provider is full, add a
+    notification address.</p>
+  <form method="post" action="/settings" class="grid-form">
+    <label>Check every (seconds) <input name="conn_check_seconds" type="number" min="0" step="5" value="{{ settings.conn_check_seconds }}">
+      <span class="hint">0 turns the background check off. The dashboard's Check now button still works.</span></label>
+    <label>Notification address <input name="alert_url" id="alert-url" value="{{ settings.alert_url }}" placeholder="optional" autocomplete="off">
+      <span class="hint">A Home Assistant webhook (http://ha:8123/api/webhook/…), an ntfy topic (https://ntfy.sh/your-topic)
+        or a Discord webhook.</span></label>
+    <div class="row"><button class="btn primary">Save</button>
+      <button class="btn" type="button" id="test-alert">Send a test</button><span class="small" id="alert-result"></span></div>
   </form>
 </section>
 
@@ -32,4 +49,15 @@
   <p class="small">Display timezone: {{ display_tz }} · Web UI password: {{ 'on' if ui_password else 'off (set UI_PASSWORD to enable)' }}</p>
   <form method="post" action="/rebuild"><button class="btn">Rebuild playlist and guide now</button></form>
 </section>
+{% endblock %}
+{% block scripts %}
+<script>
+document.getElementById('test-alert').addEventListener('click', async () => {
+  const out = document.getElementById('alert-result');
+  out.textContent = 'Sending…'; out.className = 'small muted';
+  const r = await api('/api/connections/test-alert', {url: document.getElementById('alert-url').value});
+  out.textContent = r && r.ok ? 'Sent. Check your phone.' : ((r && r.error) || 'Failed');
+  out.className = 'small ' + (r && r.ok ? 'ok' : 'error');
+});
+</script>
 {% endblock %}

@@ -24,6 +24,21 @@
   {% endif %}
 </section>
 
+<section class="card" id="conn-card">
+  <div class="row between">
+    <h2>Connections</h2>
+    <div class="row">
+      <span class="muted small" id="conn-checked"></span>
+      <button class="btn small" id="conn-check">Check now</button>
+    </div>
+  </div>
+  <div id="conn-list" class="conn-list"><p class="muted small">Checking with your providers…</p></div>
+  <details class="recent-starts" id="recent-box" hidden>
+    <summary class="small">Channels started through the Xtream login</summary>
+    <ul class="plain small" id="recent-list"></ul>
+  </details>
+</section>
+
 <section class="card">
   <div class="row between">
     <h2>Providers</h2>
@@ -72,3 +87,4 @@
   </ul>
 </section>
 {% endblock %}
+{% block scripts %}<script src="/static/connections.js?v={{ version|urlencode }}"></script>{% endblock %}

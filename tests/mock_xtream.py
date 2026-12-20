@@ -1,11 +1,12 @@
 """A tiny fake Xtream Codes provider for local testing.
 
 Run:  uvicorn tests.mock_xtream:app --port 9901
-State can be changed at runtime with POST /_mock/add_group?name=...&position=0
+State can be changed at runtime with POST /_mock/add_group?name=...&position=0 and
+POST /_mock/active?n=2 (connections in use). POST/GET /_mock/hook records notifications.
 """
 from datetime import datetime, timedelta, timezone
 
-from fastapi import FastAPI, Query, Response
+from fastapi import FastAPI, Query, Request, Response
 
 app = FastAPI()
 
@@ -40,7 +41,7 @@ def player_api(username: str = "", password: str = "", action: str | None = None
     if not _auth(username, password):
         return {"user_info": {"auth": 0}}
     if action is None:
-        return {"user_info": {"auth": 1, "status": "Active", "exp_date": "1893456000", "max_connections": "2", "active_cons": "0"}}
+        return {"user_info": {"auth": 1, "status": "Active", "exp_date": "1893456000", "max_connections": "2", "active_cons": str(STATE.get("active", 0))}}
     if action == "get_live_categories":
         return STATE["categories"]
     if action == "get_live_streams":
@@ -74,3 +75,23 @@ def add_group(name: str, position: int = Query(0), cid: str = Query("99")):
     STATE["streams"].append({"num": 99, "name": f"{name} 01: Big Game 12/23 8PM ET", "stream_id": 9900 + len(STATE["streams"]),
                              "stream_icon": "", "epg_channel_id": "", "category_id": cid})
     return {"ok": True}
+
+
+@app.post("/_mock/active")
+def set_active(n: int = Query(0)):
+    STATE["active"] = n
+    return {"ok": True}
+
+
+HOOKS: list = []
+
+
+@app.post("/_mock/hook")
+async def hook(request: Request):
+    HOOKS.append({"headers": dict(request.headers), "body": (await request.body()).decode()})
+    return {"ok": True}
+
+
+@app.get("/_mock/hook")
+def hooks():
+    return HOOKS

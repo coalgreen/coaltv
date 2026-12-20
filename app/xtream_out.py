@@ -108,10 +108,11 @@ def live_streams(conn: sqlite3.Connection, category_id: str | None = None) -> li
     return out
 
 
-def stream_target(conn: sqlite3.Connection, channel_id: int, ext: str | None) -> str | None:
-    """The provider link a CoalTV stream id redirects to."""
+def stream_target(conn: sqlite3.Connection, channel_id: int, ext: str | None) -> dict | None:
+    """The provider link a CoalTV stream id redirects to, with the channel and provider names."""
     r = conn.execute(
-        "SELECT c.stream_id, p.base_url, p.username, p.password, p.stream_ext FROM channels c"
+        "SELECT c.stream_id, c.name, p.name AS provider_name, p.label, p.base_url, p.username, p.password,"
+        " p.stream_ext FROM channels c"
         " JOIN providers p ON p.id = c.provider_id WHERE c.id=? AND p.enabled=1 AND c.present=1",
         (channel_id,),
     ).fetchone()
@@ -120,7 +121,8 @@ def stream_target(conn: sqlite3.Connection, channel_id: int, ext: str | None) ->
     r = dict(r)
     if ext in ("ts", "m3u8"):
         r["stream_ext"] = ext
-    return stream_url(r, r["stream_id"])
+    return {"url": stream_url(r, r["stream_id"]), "name": r["name"], "label": r["label"],
+            "provider_name": r["provider_name"]}
 
 
 def channel_tvg_id(conn: sqlite3.Connection, channel_id) -> str | None:

@@ -24,6 +24,13 @@
       <label>Channel numbers start at <input name="chno_start" type="number" min="1" value="{{ p.chno_start }}">
         <span class="hint">Numbers stay fixed once given out.</span></label>
     </div>
+    <label>Max connections
+      <span class="row nowrap"><input name="max_connections" id="max-conn" type="number" min="1" value="{{ p.max_connections or '' }}"
+        placeholder="e.g. 2" style="max-width: 8rem">
+        <button class="btn small" type="button" id="check-max">Check with provider</button>
+        <span id="max-result" class="small"></span></span>
+      <span class="hint">How many streams your plan allows at once. The dashboard warns when they're all in use. Leave blank for no warnings.</span>
+    </label>
     <label>New groups when no anchor is set
       <select name="new_group_default">
         <option value="show" {{ 'selected' if p.new_group_default == 'show' }}>Show them</option>
@@ -48,12 +55,45 @@
 {% endblock %}
 {% block scripts %}
 <script>
+const providerForm = document.getElementById('provider-form');
+function loginBody() {
+  const f = providerForm;
+  return {id: {{ p.id or 'null' }}, base_url: f.base_url.value, username: f.username.value, password: f.password.value};
+}
+
+// Shows what the provider itself reports next to the number you typed.
+function showReportedMax(r) {
+  const out = document.getElementById('max-result');
+  const input = document.getElementById('max-conn');
+  out.innerHTML = '';
+  if (!r || !r.ok) { out.textContent = (r && r.error) || 'Could not ask the provider'; out.className = 'small error'; return; }
+  const reported = parseInt(r.max_connections, 10);
+  if (!reported) { out.textContent = "The provider doesn't report a limit. Enter it from your plan."; out.className = 'small warn'; return; }
+  const inUse = r.active_cons != null ? `, ${r.active_cons} in use now` : '';
+  const typed = parseInt(input.value, 10);
+  if (typed === reported) {
+    out.textContent = `Matches: the provider reports ${reported}${inUse}.`; out.className = 'small ok';
+  } else {
+    out.className = 'small warn';
+    out.append(`The provider reports ${reported}${inUse}. `);
+    const use = document.createElement('button');
+    use.type = 'button'; use.className = 'btn small'; use.textContent = `Use ${reported}`;
+    use.onclick = () => { input.value = reported; showReportedMax(r); };
+    out.append(use);
+  }
+}
+
+document.getElementById('check-max').addEventListener('click', async () => {
+  const out = document.getElementById('max-result');
+  out.textContent = 'Asking…'; out.className = 'small muted';
+  showReportedMax(await api('/api/providers/test', loginBody()));
+});
+
 document.getElementById('test-btn').addEventListener('click', async () => {
-  const f = document.getElementById('provider-form');
   const out = document.getElementById('test-result');
   out.textContent = 'Testing…'; out.className = 'small muted';
-  const body = {id: {{ p.id or 'null' }}, base_url: f.base_url.value, username: f.username.value, password: f.password.value};
-  const r = await api('/api/providers/test', body);
+  const r = await api('/api/providers/test', loginBody());
+  if (r && r.ok) showReportedMax(r);
   if (r && r.ok) {
     let exp = r.exp_date ? new Date(Number(r.exp_date) * 1000).toLocaleDateString() : 'no expiry';
     out.textContent = `OK: ${r.status || 'active'}, expires ${exp}, ${r.active_cons ?? '?'}/${r.max_connections ?? '?'} connections in use`;

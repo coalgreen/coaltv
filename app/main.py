@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTex
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import config, dummy, output, service, xtream_out
+from . import config, connections, dummy, output, service, xtream_out
 from .db import db, get_settings, init_db, log_event, set_setting
 from .xtream import XtreamError, norm_base, test_login
 
@@ -159,7 +159,8 @@ async def provider_new(request: Request):
     with db() as conn:
         n = conn.execute("SELECT COUNT(*) FROM providers").fetchone()[0]
     blank = {"id": None, "name": "", "label": "", "base_url": "", "username": "", "password": "",
-             "stream_ext": "ts", "new_group_default": "show", "enabled": 1, "chno_start": 1000 + 4000 * n}
+             "stream_ext": "ts", "new_group_default": "show", "enabled": 1, "chno_start": 1000 + 4000 * n,
+             "max_connections": None}
     return render(request, "provider_form.html", p=blank, error=None)
 
 
@@ -173,6 +174,10 @@ def _provider_values(form) -> dict:
     except ValueError:
         vals["chno_start"] = 1000
     vals["enabled"] = 1 if form.get("enabled") else 0
+    try:
+        vals["max_connections"] = max(1, int(form.get("max_connections") or ""))
+    except ValueError:
+        vals["max_connections"] = None   # blank: no limit set, no warnings
     return vals
 
 
@@ -185,10 +190,11 @@ async def provider_create(request: Request):
     with db() as conn:
         cur = conn.execute(
             "INSERT INTO providers(name, label, base_url, username, password, stream_ext, new_group_default,"
-            " chno_start, enabled, sort_order, created_at) VALUES (?,?,?,?,?,?,?,?,?,"
+            " chno_start, enabled, max_connections, sort_order, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,"
             " (SELECT COALESCE(MAX(sort_order),0)+1 FROM providers), datetime('now'))",
             (vals["name"], vals["label"], vals["base_url"], vals["username"], vals["password"],
-             vals["stream_ext"], vals["new_group_default"], vals["chno_start"], vals["enabled"]),
+             vals["stream_ext"], vals["new_group_default"], vals["chno_start"], vals["enabled"],
+             vals["max_connections"]),
         )
         pid = cur.lastrowid
         log_event(conn, "provider", f"Added provider {vals['name']}", pid)
@@ -217,9 +223,10 @@ async def provider_update(request: Request, pid: int):
             vals["password"] = p["password"]  # blank means "keep current"
         conn.execute(
             "UPDATE providers SET name=?, label=?, base_url=?, username=?, password=?, stream_ext=?,"
-            " new_group_default=?, chno_start=?, enabled=? WHERE id=?",
+            " new_group_default=?, chno_start=?, enabled=?, max_connections=? WHERE id=?",
             (vals["name"], vals["label"], vals["base_url"], vals["username"], vals["password"],
-             vals["stream_ext"], vals["new_group_default"], vals["chno_start"], vals["enabled"], pid),
+             vals["stream_ext"], vals["new_group_default"], vals["chno_start"], vals["enabled"],
+             vals["max_connections"], pid),
         )
     service.request_rebuild()
     return RedirectResponse("/", status_code=303)
@@ -462,7 +469,8 @@ async def dummy_test(name: str, pattern: str | None = None):
 
 # ----------------------------------------------------------- settings ----
 
-GENERAL_SETTINGS = ("refresh_hours", "epg_hours", "group_title_format", "epg_past_hours", "epg_future_days")
+GENERAL_SETTINGS = ("refresh_hours", "epg_hours", "group_title_format", "epg_past_hours", "epg_future_days",
+                    "conn_check_seconds", "alert_url")
 
 
 @app.get("/settings", response_class=HTMLResponse)
@@ -526,6 +534,29 @@ async def out_epg_gz(token: str):
     _check_token(token)
     await _ensure_built()
     return FileResponse(config.OUT_DIR / output.EPG_GZ, media_type="application/gzip")
+
+
+# -------------------------------------------------------- connections ----
+
+@app.get("/api/connections")
+async def connections_status():
+    return connections.snapshot()
+
+
+@app.post("/api/connections/check")
+async def connections_check():
+    await connections.check_all()
+    return connections.snapshot()
+
+
+@app.post("/api/connections/test-alert")
+async def connections_test_alert(request: Request):
+    data = await request.json()
+    url = (data.get("url") or "").strip()
+    if not url.startswith(("http://", "https://")):
+        return {"ok": False, "error": "Enter an http:// or https:// address"}
+    err = await connections.send_alert(url, "CoalTV test", "Connection warnings will show up here.")
+    return {"ok": err is None, "error": err}
 
 
 # ----------------------------------------------------- Xtream output ----
@@ -600,7 +631,7 @@ async def xtream_get(request: Request, username: str = "", password: str = ""):
 
 
 @app.api_route("/live/{username}/{password}/{stream}", methods=["GET", "HEAD"])
-async def xtream_live(username: str, password: str, stream: str):
+async def xtream_live(request: Request, username: str, password: str, stream: str):
     if not _xtream_ok(username, password):
         raise HTTPException(401)
     sid, _, ext = stream.partition(".")
@@ -612,8 +643,12 @@ async def xtream_live(username: str, password: str, stream: str):
         target = xtream_out.stream_target(conn, cid, ext or None)
     if not target:
         raise HTTPException(404)
+    if request.method == "GET":
+        connections.note_start(target["name"], target["label"], target["provider_name"])
+        # Players hold the connection slot only once the stream plays, so check soon after.
+        connections.check_soon(20)
     # Send the player straight to the provider; nothing is proxied.
-    return RedirectResponse(target, status_code=302)
+    return RedirectResponse(target["url"], status_code=302)
 
 
 @app.get("/health")

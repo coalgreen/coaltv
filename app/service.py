@@ -3,7 +3,7 @@ import asyncio
 import logging
 from datetime import datetime, timedelta, timezone
 
-from . import config, output
+from . import config, connections, output
 from .db import db, get_settings, log_event, now_iso
 from .sync import apply_lineup
 from .xtream import XtreamError, download_epg, fetch_live
@@ -124,7 +124,8 @@ async def _scheduler() -> None:
 def start_background() -> list[asyncio.Task]:
     global _rebuild_event
     _rebuild_event = asyncio.Event()
-    tasks = [asyncio.create_task(_rebuild_worker()), asyncio.create_task(_scheduler())]
+    tasks = [asyncio.create_task(_rebuild_worker()), asyncio.create_task(_scheduler()),
+             asyncio.create_task(connections.watcher())]
     # Build outputs once at startup so the links work immediately.
     _rebuild_event.set()
     return tasks

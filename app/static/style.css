@@ -74,6 +74,24 @@ label.check input { width: auto; margin: 0; }
 .tag.subtle { background: transparent; border: 1px solid var(--line); color: var(--muted); }
 .tag.dim { opacity: .7; }
 
+.conn-list { display: grid; gap: .5rem; margin-top: .6rem; }
+.conn { display: grid; grid-template-columns: minmax(140px, 1.2fr) 2fr auto; grid-template-areas: "name bar count" "name detail detail";
+  gap: .15rem .9rem; align-items: center; background: var(--panel-2); border: 1px solid var(--line); border-radius: 9px; padding: .6rem .8rem; }
+.conn-name { grid-area: name; font-weight: 500; }
+.conn-bar { grid-area: bar; height: 8px; background: #2a2f3a; border-radius: 999px; overflow: hidden; }
+.conn-bar span { display: block; height: 100%; background: var(--ok); transition: width .3s; }
+.conn-count { grid-area: count; white-space: nowrap; }
+.conn-detail { grid-area: detail; color: var(--muted); }
+.conn.lvl-near .conn-bar span { background: var(--warn); }
+.conn.lvl-near .conn-detail { color: var(--warn); }
+.conn.lvl-full { border-color: #6b2c2c; background: #2a1a1c; }
+.conn.lvl-full .conn-bar span { background: var(--bad); }
+.conn.lvl-full .conn-detail, .conn.lvl-full .conn-count { color: var(--bad); }
+.conn.lvl-unknown .conn-bar span { background: #3a4150; }
+.recent-starts { margin-top: .7rem; color: var(--muted); }
+.recent-starts summary { cursor: pointer; }
+.nowrap { flex-wrap: nowrap; }
+@media (max-width: 700px) { .conn { grid-template-columns: 1fr auto; grid-template-areas: "name count" "bar bar" "detail detail"; } }
 .events { list-style: none; padding: 0; margin: 0; max-height: 320px; overflow: auto; }
 .events li { padding: .3rem 0; border-bottom: 1px solid var(--line); font-size: 14px; }
 .ev-error { color: var(--bad); }
