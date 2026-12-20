@@ -83,6 +83,15 @@ details.help summary { cursor: pointer; color: var(--accent); }
 .toolbar { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; margin-bottom: .7rem; }
 .toolbar input[type=search] { max-width: 260px; }
 .toolbar select { width: auto; }
+.toolbar input[type=search].cmd { border-color: var(--warn); outline-color: var(--warn); }
+.toolbar label.sel-all { margin: 0; white-space: nowrap; color: var(--muted); font-size: 13px; padding-left: .6rem; }
+#cmd-hint { color: var(--warn); }
+.chips { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; margin: -.2rem 0 .8rem; }
+.chip { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 999px; padding: .1rem .6rem; font: inherit; font-size: 12px; cursor: pointer; }
+.chip span { color: var(--muted); margin-left: .15rem; }
+.chip:hover { border-color: #3a4150; }
+.chip.on { background: #26344a; border-color: #3870c4; color: #a9c8f5; }
+.group .sel { user-select: none; }
 
 .groups { list-style: none; margin: 0; padding: 0; }
 .group { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem; padding: .45rem .6rem; border-bottom: 1px solid var(--line); }

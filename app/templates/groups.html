@@ -13,7 +13,7 @@
   <div class="row between">
     <div>
       <h2>{{ p.name }} <span class="muted">groups</span></h2>
-      <p class="muted small">{{ present|selectattr('enabled')|list|length }} of {{ present|length }} shown ·
+      <p class="muted small"><span id="shown-count">{{ present|selectattr('enabled')|list|length }}</span> of {{ present|length }} shown ·
         lineup refreshed {{ p.last_refresh|ago }}{% if p.last_error %} · <span class="error">{{ p.last_error }}</span>{% endif %}</p>
     </div>
     <div class="row">
@@ -28,23 +28,33 @@
       <li>Pick an <b>anchor</b> group. When the provider adds a <b>new</b> group <b>above</b> the anchor (where they put
         the important stuff), it's shown automatically. New groups <b>below</b> it start hidden.</li>
       <li>Your own on/off choices are never overridden. Click a group name to hide single channels.</li>
+      <li><b>Selecting:</b> shift-click a checkbox to select the range from the last one you clicked.
+        <b>Select all shown</b> picks everything the filter is showing.</li>
+      <li><b>Filter:</b> <code>us</code> matches whole country labels and their aliases ("US | Sports", "USA News",
+        not "Music"). <code>us sports</code> needs both. Commas mean OR: <code>us, uk</code>.
+        <code>-news</code> leaves out anything with "news". The chips add a country prefix found in your group names.</li>
+      <li><b>Commands:</b> type <code>hide usa</code> or <code>show sports, -replay</code> and press Enter. It acts on what
+        the filter and view are showing, and asks first.</li>
     </ul>
   </details>
 
   <div class="toolbar">
-    <input type="search" id="filter" placeholder="Filter groups…">
+    <label class="check sel-all" title="Select every group the filter is showing"><input type="checkbox" id="sel-all"> Select all shown</label>
+    <input type="search" id="filter" placeholder="Filter: us, uk -news · or hide usa ↵" autocomplete="off" spellcheck="false">
     <select id="view">
       <option value="all">All groups</option>
       <option value="on">Shown</option>
       <option value="off">Hidden</option>
       <option value="new">New this week</option>
     </select>
+    <span class="small" id="cmd-hint"></span>
     <span class="spacer"></span>
     <span class="muted small" id="sel-count"></span>
     <button class="btn" data-bulk="show">Show selected</button>
     <button class="btn" data-bulk="hide">Hide selected</button>
     {% if anchor %}<button class="btn" data-bulk="hide_below_anchor">Hide all below anchor</button>{% endif %}
   </div>
+  <div class="chips" id="chips" hidden></div>
 
   {% if not present %}
     <p class="muted">No groups yet. If you just added this provider, give it a moment and reload.</p>
@@ -85,4 +95,7 @@
   {% endif %}
 </section>
 {% endblock %}
-{% block scripts %}<script src="/static/groups.js"></script>{% endblock %}
+{% block scripts %}
+<script src="/static/groupfilter.js?v={{ version|urlencode }}"></script>
+<script src="/static/groups.js?v={{ version|urlencode }}"></script>
+{% endblock %}

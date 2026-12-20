@@ -1,41 +1,152 @@
-// Groups page: toggles, anchor, filtering, bulk actions, per-channel hiding.
+// Groups page: toggles, anchor, filtering, selection, bulk actions, typed commands, per-channel hiding.
+// The filter language lives in groupfilter.js (window.CoalFilter).
 (function () {
   const list = document.getElementById('groups');
   if (!list) return;
+  const F = window.CoalFilter;
   const pid = list.dataset.pid;
   const filter = document.getElementById('filter');
   const view = document.getElementById('view');
   const selCount = document.getElementById('sel-count');
+  const selAll = document.getElementById('sel-all');
+  const cmdHint = document.getElementById('cmd-hint');
+  const chipsBox = document.getElementById('chips');
+  const shownCount = document.getElementById('shown-count');
 
   function rows() { return [...list.querySelectorAll('li.group')]; }
+  function visibleRows() { return rows().filter(li => !li.hidden); }
+  function sel(li) { return li.querySelector('.sel'); }
+  function isOn(li) { return li.dataset.enabled === '1'; }
+  function labelOf(li) { return li._label || (li._label = F.prepare(li.dataset.name)); }
+  function nameOf(li) { return li.querySelector('.gname').textContent.trim(); }
+
+  // ---- filtering -------------------------------------------------------------
 
   function applyFilter() {
-    const q = filter.value.trim().toLowerCase();
+    const p = F.parse(filter.value);
     const v = view.value;
     for (const li of rows()) {
-      const on = li.dataset.enabled === '1';
-      let show = !q || li.dataset.name.includes(q);
-      if (v === 'on') show = show && on;
-      if (v === 'off') show = show && !on;
+      let show = F.matches(p, labelOf(li));
+      if (v === 'on') show = show && isOn(li);
+      if (v === 'off') show = show && !isOn(li);
       if (v === 'new') show = show && li.dataset.new === '1';
       li.hidden = !show;
     }
     const line = list.querySelector('.anchor-line');
-    if (line) line.hidden = Boolean(q) || v !== 'all';
+    if (line) line.hidden = p.active || v !== 'all';
+    updateCommandHint(p);
+    updateChips();
+    updateSel();
   }
   filter.addEventListener('input', applyFilter);
   view.addEventListener('change', applyFilter);
 
-  function updateSel() {
-    const n = list.querySelectorAll('.sel:checked').length;
-    selCount.textContent = n ? `${n} selected` : '';
+  // ---- typed commands: "hide usa", "show sports" + Enter --------------------
+
+  function commandPlan(p) {
+    const target = visibleRows();
+    const enable = p.command === 'show';
+    return {target, enable, change: target.filter(li => isOn(li) !== enable)};
   }
+
+  function updateCommandHint(p) {
+    filter.classList.toggle('cmd', Boolean(p.command));
+    if (!p.command) { cmdHint.textContent = ''; return; }
+    const {target, change} = commandPlan(p);
+    cmdHint.textContent = target.length
+      ? `↵ ${p.command}s ${change.length} of ${target.length} matching`
+      : 'nothing matches';
+  }
+
+  filter.addEventListener('keydown', async (e) => {
+    if (e.key !== 'Enter') return;
+    const p = F.parse(filter.value);
+    if (!p.command) return;
+    e.preventDefault();
+    const {target, enable, change} = commandPlan(p);
+    const state = enable ? 'shown' : 'hidden';
+    if (!target.length) { toast(`Nothing matches "${p.query}"`, true); return; }
+    if (!change.length) { toast(`All ${target.length} matching groups are already ${state}`); return; }
+    const sample = change.slice(0, 8).map(li => '  • ' + nameOf(li)).join('\n')
+      + (change.length > 8 ? `\n  …and ${change.length - 8} more` : '');
+    const already = target.length - change.length;
+    const msg = `${enable ? 'Show' : 'Hide'} ${change.length} group${change.length === 1 ? '' : 's'}?\n\n`
+      + `${target.length} match "${p.query}"${already ? `; ${already} already ${state}` : ''}.\n\n${sample}`;
+    if (!confirm(msg)) return;
+    const r = await api(`/api/providers/${pid}/bulk`, {action: p.command, ids: change.map(li => li.dataset.id)});
+    if (!r) return;
+    change.forEach(li => setState(li, enable));
+    filter.value = p.query;   // keep the filter, drop the command so Enter can't repeat it
+    applyFilter();
+    toast(`${change.length} group${change.length === 1 ? '' : 's'} ${state}`);
+  });
+
+  // ---- country prefix chips ---------------------------------------------------
+
+  const prefixes = F.detectPrefixes(rows().map(li => li.dataset.name));
+  if (prefixes.length) {
+    chipsBox.innerHTML = '<span class="muted small">Countries:</span>' + prefixes.map(c =>
+      `<button type="button" class="chip" data-key="${esc(c.key)}" data-label="${esc(c.label)}"
+         title="${esc(c.title)} · ${c.count} groups">${esc(c.label)} <span>${c.count}</span></button>`).join('');
+    chipsBox.hidden = false;
+  }
+  chipsBox.addEventListener('click', (e) => {
+    const chip = e.target.closest('.chip');
+    if (!chip) return;
+    filter.value = F.toggleTerm(filter.value, chip.dataset.key, chip.dataset.label);
+    applyFilter();
+  });
+  function updateChips() {
+    if (chipsBox.hidden) return;
+    const on = F.activeKeys(filter.value);
+    chipsBox.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', on.has(c.dataset.key)));
+  }
+
+  // ---- selection --------------------------------------------------------------
+
+  function updateSel() {
+    const picked = rows().filter(li => sel(li).checked);
+    const vis = visibleRows();
+    const visPicked = vis.filter(li => sel(li).checked).length;
+    const offscreen = picked.length - visPicked;
+    selCount.textContent = picked.length
+      ? `${picked.length} selected${offscreen ? ` (${offscreen} filtered out)` : ''}` : '';
+    selAll.disabled = !vis.length;
+    selAll.checked = vis.length > 0 && visPicked === vis.length;
+    selAll.indeterminate = visPicked > 0 && visPicked < vis.length;
+  }
+
+  selAll.addEventListener('change', () => {
+    for (const li of visibleRows()) sel(li).checked = selAll.checked;
+    lastSel = null;
+    updateSel();
+  });
+
+  // Shift-click selects the range (of rows the filter shows) from the last checkbox clicked.
+  let lastSel = null;
+  function handleSelClick(e) {
+    const cb = e.target;
+    if (e.shiftKey && lastSel && lastSel !== cb) {
+      const vis = visibleRows().map(sel);
+      const a = vis.indexOf(lastSel);
+      const b = vis.indexOf(cb);
+      if (a >= 0 && b >= 0) {
+        for (let i = Math.min(a, b); i <= Math.max(a, b); i++) vis[i].checked = cb.checked;
+        window.getSelection()?.removeAllRanges();
+      }
+    }
+    lastSel = cb;
+    updateSel();
+  }
+
+  // ---- show / hide --------------------------------------------------------------
 
   function setState(li, enabled) {
     li.dataset.enabled = enabled ? '1' : '0';
     li.classList.toggle('on', enabled);
     li.classList.toggle('off', !enabled);
     li.querySelector('.toggle').checked = enabled;
+    if (shownCount) shownCount.textContent = rows().filter(isOn).length;
   }
 
   list.addEventListener('change', async (e) => {
@@ -57,6 +168,7 @@
   });
 
   list.addEventListener('click', async (e) => {
+    if (e.target.classList.contains('sel')) { handleSelClick(e); return; }
     const li = e.target.closest('li.group');
     if (!li) return;
     if (e.target.classList.contains('anchor-btn')) {
@@ -91,14 +203,17 @@
         if (r) location.reload();
         return;
       }
-      const picked = [...list.querySelectorAll('.sel:checked')].map(cb => cb.closest('li.group'));
+      const picked = rows().filter(li => sel(li).checked);
       if (!picked.length) { toast('Select some groups first', true); return; }
       const r = await api(`/api/providers/${pid}/bulk`, {action, ids: picked.map(li => li.dataset.id)});
       if (r) {
-        picked.forEach(li => { setState(li, action === 'show'); li.querySelector('.sel').checked = false; });
-        updateSel();
+        picked.forEach(li => { setState(li, action === 'show'); sel(li).checked = false; });
+        lastSel = null;
+        applyFilter();
         toast(`${picked.length} groups ${action === 'show' ? 'shown' : 'hidden'}`);
       }
     });
   });
+
+  applyFilter();
 })();

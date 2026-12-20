@@ -50,6 +50,9 @@ into your IPTV app.
 
 1. **Add a provider**: server URL, username, password, and a short label (e.g. `A`). *Test login* checks the account.
 2. **Groups page**: switch off what you don't want. Click a group name to hide single channels.
+   The filter understands country codes (`us` matches "US | Sports" and "USA News", not "Music"), commas for OR,
+   and `-word` to exclude; the country chips fill it in for you. Type `hide usa` or `show sports` and press Enter
+   to switch everything the filter shows. Shift-click checkboxes to select a range.
 3. **Set the anchor**: click *Set anchor* on the group that marks the end of "the good stuff". The dashed line
    shows the split.
 4. **Dummy EPG page**: type a channel name into the tester to see how it's read. The table at the bottom shows how
@@ -74,6 +77,7 @@ git clone git@github.com:coalgreen/coaltv.git && cd coaltv
 python3 -m venv .venv && . .venv/bin/activate
 pip install -r requirements.txt pytest
 pytest -q
+node --test tests/js/*.test.js   # groups-page filter language
 
 # Try it against the fake provider in tests/:
 uvicorn tests.mock_xtream:app --port 9901 &
