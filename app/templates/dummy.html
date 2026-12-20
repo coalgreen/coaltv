@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% block title %}Dummy EPG · CoalTV{% endblock %}
+{% block content %}
+<section class="card">
+  <h2>Dummy guide</h2>
+  <p class="muted">Channels with no guide data from the provider get a made-up guide. If the channel name contains an
+    event and a time (like <code>PPV 01: UFC 300 12/21 7PM ET</code>), the guide shows "Upcoming: UFC 300" until it
+    starts, then the event, then "Ended". Rules are tried top to bottom; the first match wins.</p>
+
+  <div class="tester">
+    <label>Try a channel name
+      <input id="test-name" placeholder="NFL 05: Chiefs @ Bills Dec 21 8:20 PM ET">
+    </label>
+    <div id="test-out" class="small muted">Type a name to see how it's read.</div>
+  </div>
+</section>
+
+<section class="card">
+  <h2>Rules</h2>
+  <p class="muted small">Regular expressions with named parts: <code>title</code>, <code>month</code> or
+    <code>monthname</code>, <code>day</code>, <code>year</code>, <code>hour</code> (required), <code>minute</code>,
+    <code>ampm</code>, <code>tz</code> (ET, PT, UK…). Times without a <code>tz</code> use the source timezone below.</p>
+  {% for r in rules %}
+  <form method="post" action="/dummy/rules/{{ r.id }}" class="rule {{ '' if r.enabled else 'off' }}">
+    <div class="row">
+      <input name="name" value="{{ r.name }}" placeholder="Rule name" class="rule-name">
+      <label class="check small"><input type="checkbox" name="enabled" value="1" {{ 'checked' if r.enabled }}> on</label>
+      <span class="spacer"></span>
+      <button class="btn small" formaction="/dummy/rules/{{ r.id }}/move" name="direction" value="up" title="Move up">↑</button>
+      <button class="btn small" formaction="/dummy/rules/{{ r.id }}/move" name="direction" value="down" title="Move down">↓</button>
+      <button class="btn small" type="submit">Save</button>
+      <button class="btn small danger" formaction="/dummy/rules/{{ r.id }}/delete" onclick="return confirm('Delete this rule?')">Delete</button>
+    </div>
+    <textarea name="pattern" rows="4" spellcheck="false" class="mono pattern">{{ r.pattern }}</textarea>
+  </form>
+  {% endfor %}
+  <form method="post" action="/dummy/rules" class="rule new-rule">
+    <div class="row"><input name="name" placeholder="New rule name" class="rule-name"><span class="spacer"></span><button class="btn small primary">Add rule</button></div>
+    <textarea name="pattern" rows="2" spellcheck="false" class="mono pattern" placeholder="(?P<title>.*?)\s+(?P<hour>\d{1,2})(?P<ampm>pm|am)" required></textarea>
+  </form>
+</section>
+
+<section class="card">
+  <h2>Options</h2>
+  <form method="post" action="/dummy/settings" class="grid-form">
+    <label>Source timezone <input name="dummy_source_tz" value="{{ settings.dummy_source_tz }}">
+      <span class="hint">The timezone your provider writes times in. Usually America/New_York.</span></label>
+    <label>Event length (minutes) <input name="dummy_duration_min" type="number" min="15" value="{{ settings.dummy_duration_min }}"></label>
+    <label>Title cleanup (regex) <input name="dummy_title_cleanup" value="{{ settings.dummy_title_cleanup }}" class="mono">
+      <span class="hint">Removed from the start of titles, e.g. "PPV 01: ".</span></label>
+    <label>Days of dummy guide <input name="dummy_days" type="number" min="1" max="7" value="{{ settings.dummy_days }}"></label>
+    <label class="check"><input type="checkbox" name="dummy_fallback" value="1" {{ 'checked' if settings.dummy_fallback == '1' }}>
+      Channels with no event in the name get blocks titled with the channel name</label>
+    <label>Block length (minutes) <input name="dummy_fallback_block_min" type="number" min="15" value="{{ settings.dummy_fallback_block_min }}"></label>
+    <div><button class="btn primary">Save options</button></div>
+  </form>
+  <p class="muted small">Times are shown in {{ display_tz }} (set with the TZ environment variable).</p>
+</section>
+
+<section class="card">
+  <h2>Your channels without a guide <span class="muted small">({{ total_no_epg }}{% if total_no_epg > 200 %}, first 200 shown{% endif %})</span></h2>
+  {% if not preview %}<p class="muted">Every channel in your playlist has guide data from its provider. 🎉</p>{% endif %}
+  <table class="preview">
+    <thead><tr><th>Channel</th><th>Group</th><th>Event</th><th>Starts</th></tr></thead>
+    <tbody>
+    {% for x in preview %}
+      <tr class="{{ 'matched' if x.title else '' }}">
+        <td>{{ x.name }}</td><td class="muted">{{ x.group }}</td>
+        <td>{{ x.title or '—' }}</td><td>{{ x.when or '' }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}
+{% block scripts %}
+<script>
+const nameInput = document.getElementById('test-name');
+const out = document.getElementById('test-out');
+let timer;
+nameInput.addEventListener('input', () => {
+  clearTimeout(timer);
+  timer = setTimeout(async () => {
+    const name = nameInput.value.trim();
+    if (!name) { out.textContent = "Type a name to see how it's read."; out.className = 'small muted'; return; }
+    const r = await getJSON('/api/dummy/test?name=' + encodeURIComponent(name));
+    if (r && r.match) {
+      out.innerHTML = `<b>${esc(r.title)}</b> · starts ${esc(r.when)} <span class="muted">(${esc(r.rule)})</span>`;
+      out.className = 'small ok';
+    } else {
+      out.textContent = 'No rule matched. This channel would get plain blocks with its name.';
+      out.className = 'small warn';
+    }
+  }, 250);
+});
+</script>
+{% endblock %}

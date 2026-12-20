@@ -1,0 +1,527 @@
+"""Web app: UI pages, small JSON API, and the playlist/EPG output links."""
+import asyncio
+import base64
+import logging
+import re
+import secrets
+from contextlib import asynccontextmanager
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+from fastapi import FastAPI, Form, HTTPException, Request
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+
+from . import config, dummy, output, service
+from .db import db, get_settings, init_db, log_event, set_setting
+from .xtream import XtreamError, norm_base, test_login
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+# httpx logs full request URLs, which include provider usernames and passwords.
+logging.getLogger("httpx").setLevel(logging.WARNING)
+HERE = Path(__file__).parent
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    init_db()
+    tasks = service.start_background()
+    yield
+    for t in tasks:
+        t.cancel()
+
+
+app = FastAPI(title="CoalTV", lifespan=lifespan, docs_url=None, redoc_url=None)
+app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
+templates = Jinja2Templates(directory=HERE / "templates")
+
+
+# ----------------------------------------------------------- helpers ----
+
+def local_time(ts: str | None) -> str:
+    if not ts:
+        return "never"
+    try:
+        dt = datetime.fromisoformat(ts)
+        return dt.astimezone(ZoneInfo(config.DISPLAY_TZ)).strftime("%b %-d, %-I:%M %p")
+    except Exception:
+        return ts
+
+
+def ago(ts: str | None) -> str:
+    if not ts:
+        return "never"
+    try:
+        delta = datetime.now(timezone.utc) - datetime.fromisoformat(ts)
+    except ValueError:
+        return ts
+    mins = int(delta.total_seconds() // 60)
+    if mins < 1:
+        return "just now"
+    if mins < 60:
+        return f"{mins} min ago"
+    if mins < 60 * 48:
+        return f"{mins // 60} h ago"
+    return f"{mins // 1440} days ago"
+
+
+def is_recent(ts: str | None, days: int = 7) -> bool:
+    try:
+        return datetime.now(timezone.utc) - datetime.fromisoformat(ts) < timedelta(days=days)
+    except (TypeError, ValueError):
+        return False
+
+
+templates.env.filters["local_time"] = local_time
+templates.env.filters["ago"] = ago
+templates.env.globals["is_recent"] = is_recent
+templates.env.globals["version"] = config.VERSION
+
+
+def render(request: Request, name: str, **ctx) -> HTMLResponse:
+    return templates.TemplateResponse(request, name, ctx)
+
+
+def output_urls(request: Request, token: str) -> dict:
+    base = str(request.base_url).rstrip("/")
+    return {
+        "m3u": f"{base}/out/{token}/playlist.m3u",
+        "epg": f"{base}/out/{token}/epg.xml",
+        "epg_gz": f"{base}/out/{token}/epg.xml.gz",
+    }
+
+
+@app.middleware("http")
+async def ui_auth(request: Request, call_next):
+    path = request.url.path
+    if not config.UI_PASSWORD or path.startswith(("/out/", "/health", "/static/")):
+        return await call_next(request)
+    header = request.headers.get("authorization", "")
+    if header.lower().startswith("basic "):
+        try:
+            _, _, pw = base64.b64decode(header[6:]).decode().partition(":")
+            if secrets.compare_digest(pw, config.UI_PASSWORD):
+                return await call_next(request)
+        except Exception:
+            pass
+    return Response(status_code=401, headers={"WWW-Authenticate": 'Basic realm="CoalTV"'})
+
+
+# --------------------------------------------------------- dashboard ----
+
+@app.get("/", response_class=HTMLResponse)
+async def dashboard(request: Request):
+    with db() as conn:
+        settings = get_settings(conn)
+        providers = conn.execute(
+            """SELECT p.*,
+                 (SELECT COUNT(*) FROM groups g WHERE g.provider_id=p.id AND g.present=1) AS groups_total,
+                 (SELECT COUNT(*) FROM groups g WHERE g.provider_id=p.id AND g.present=1 AND g.enabled=1) AS groups_on,
+                 (SELECT name FROM groups g WHERE g.provider_id=p.id AND g.category_id=p.anchor_category_id) AS anchor_name
+               FROM providers p ORDER BY p.sort_order, p.id"""
+        ).fetchall()
+        events = conn.execute("SELECT * FROM events ORDER BY id DESC LIMIT 25").fetchall()
+        out_count = len(output.output_channels(conn))
+    return render(
+        request, "dashboard.html",
+        providers=providers, events=events, urls=output_urls(request, settings["output_token"]),
+        out_count=out_count, build=service.last_build,
+    )
+
+
+@app.post("/refresh-all")
+async def refresh_all():
+    asyncio.create_task(service.refresh_all())
+    return RedirectResponse("/?refreshing=1", status_code=303)
+
+
+@app.post("/rebuild")
+async def rebuild():
+    await asyncio.to_thread(service.rebuild_now)
+    return RedirectResponse("/", status_code=303)
+
+
+# --------------------------------------------------------- providers ----
+
+PROVIDER_FIELDS = ("name", "label", "base_url", "username", "password", "stream_ext", "new_group_default", "chno_start")
+
+
+@app.get("/providers/new", response_class=HTMLResponse)
+async def provider_new(request: Request):
+    with db() as conn:
+        n = conn.execute("SELECT COUNT(*) FROM providers").fetchone()[0]
+    blank = {"id": None, "name": "", "label": "", "base_url": "", "username": "", "password": "",
+             "stream_ext": "ts", "new_group_default": "show", "enabled": 1, "chno_start": 1000 + 4000 * n}
+    return render(request, "provider_form.html", p=blank, error=None)
+
+
+def _provider_values(form) -> dict:
+    vals = {k: (form.get(k) or "").strip() for k in PROVIDER_FIELDS}
+    vals["base_url"] = norm_base(vals["base_url"])
+    vals["stream_ext"] = vals["stream_ext"] if vals["stream_ext"] in ("ts", "m3u8") else "ts"
+    vals["new_group_default"] = vals["new_group_default"] if vals["new_group_default"] in ("show", "hide") else "show"
+    try:
+        vals["chno_start"] = max(1, int(vals["chno_start"]))
+    except ValueError:
+        vals["chno_start"] = 1000
+    vals["enabled"] = 1 if form.get("enabled") else 0
+    return vals
+
+
+@app.post("/providers")
+async def provider_create(request: Request):
+    form = await request.form()
+    vals = _provider_values(form)
+    if not (vals["name"] and vals["base_url"] and vals["username"] and vals["password"]):
+        return render(request, "provider_form.html", p={**vals, "id": None}, error="Name, server, username and password are required.")
+    with db() as conn:
+        cur = conn.execute(
+            "INSERT INTO providers(name, label, base_url, username, password, stream_ext, new_group_default,"
+            " chno_start, enabled, sort_order, created_at) VALUES (?,?,?,?,?,?,?,?,?,"
+            " (SELECT COALESCE(MAX(sort_order),0)+1 FROM providers), datetime('now'))",
+            (vals["name"], vals["label"], vals["base_url"], vals["username"], vals["password"],
+             vals["stream_ext"], vals["new_group_default"], vals["chno_start"], vals["enabled"]),
+        )
+        pid = cur.lastrowid
+        log_event(conn, "provider", f"Added provider {vals['name']}", pid)
+    asyncio.create_task(service.refresh_provider(pid))
+    return RedirectResponse(f"/providers/{pid}/groups?importing=1", status_code=303)
+
+
+@app.get("/providers/{pid}/edit", response_class=HTMLResponse)
+async def provider_edit(request: Request, pid: int):
+    with db() as conn:
+        p = conn.execute("SELECT * FROM providers WHERE id=?", (pid,)).fetchone()
+    if p is None:
+        raise HTTPException(404)
+    return render(request, "provider_form.html", p=p, error=None)
+
+
+@app.post("/providers/{pid}")
+async def provider_update(request: Request, pid: int):
+    form = await request.form()
+    vals = _provider_values(form)
+    with db() as conn:
+        p = conn.execute("SELECT * FROM providers WHERE id=?", (pid,)).fetchone()
+        if p is None:
+            raise HTTPException(404)
+        if not vals["password"]:
+            vals["password"] = p["password"]  # blank means "keep current"
+        conn.execute(
+            "UPDATE providers SET name=?, label=?, base_url=?, username=?, password=?, stream_ext=?,"
+            " new_group_default=?, chno_start=?, enabled=? WHERE id=?",
+            (vals["name"], vals["label"], vals["base_url"], vals["username"], vals["password"],
+             vals["stream_ext"], vals["new_group_default"], vals["chno_start"], vals["enabled"], pid),
+        )
+    service.request_rebuild()
+    return RedirectResponse("/", status_code=303)
+
+
+@app.post("/providers/{pid}/delete")
+async def provider_delete(pid: int):
+    with db() as conn:
+        p = conn.execute("SELECT name FROM providers WHERE id=?", (pid,)).fetchone()
+        conn.execute("DELETE FROM providers WHERE id=?", (pid,))
+        if p:
+            log_event(conn, "provider", f"Deleted provider {p['name']}")
+    (config.EPG_DIR / f"{pid}.xml").unlink(missing_ok=True)
+    service.request_rebuild()
+    return RedirectResponse("/", status_code=303)
+
+
+@app.post("/providers/{pid}/refresh")
+async def provider_refresh(pid: int):
+    asyncio.create_task(service.refresh_provider(pid))
+    return RedirectResponse(f"/providers/{pid}/groups?refreshing=1", status_code=303)
+
+
+@app.post("/api/providers/test")
+async def provider_test(request: Request):
+    data = await request.json()
+    pid = data.get("id")
+    if pid and not data.get("password"):
+        with db() as conn:
+            p = conn.execute("SELECT password FROM providers WHERE id=?", (pid,)).fetchone()
+            data["password"] = p["password"] if p else ""
+    try:
+        info = await test_login(data)
+    except XtreamError as exc:
+        return JSONResponse({"ok": False, "error": str(exc)})
+    return JSONResponse({"ok": True, **info})
+
+
+# ------------------------------------------------------------ groups ----
+
+@app.get("/providers/{pid}/groups", response_class=HTMLResponse)
+async def groups_page(request: Request, pid: int):
+    with db() as conn:
+        p = conn.execute("SELECT * FROM providers WHERE id=?", (pid,)).fetchone()
+        if p is None:
+            raise HTTPException(404)
+        groups = conn.execute(
+            "SELECT * FROM groups WHERE provider_id=? ORDER BY present DESC, position", (pid,)
+        ).fetchall()
+    return render(request, "groups.html", p=p, groups=groups)
+
+
+@app.post("/api/groups/{gid}/enabled")
+async def group_enabled(request: Request, gid: int):
+    data = await request.json()
+    enabled = 1 if data.get("enabled") else 0
+    with db() as conn:
+        conn.execute("UPDATE groups SET enabled=?, decided_by='you' WHERE id=?", (enabled, gid))
+    service.request_rebuild()
+    return {"ok": True, "enabled": enabled}
+
+
+@app.post("/api/providers/{pid}/anchor")
+async def set_anchor(request: Request, pid: int):
+    data = await request.json()
+    cid = data.get("category_id") or None
+    with db() as conn:
+        conn.execute("UPDATE providers SET anchor_category_id=? WHERE id=?", (cid, pid))
+        if cid:
+            g = conn.execute("SELECT name FROM groups WHERE provider_id=? AND category_id=?", (pid, cid)).fetchone()
+            log_event(conn, "anchor", f"Anchor set to '{g['name'] if g else cid}'", pid)
+    return {"ok": True}
+
+
+@app.post("/api/providers/{pid}/bulk")
+async def groups_bulk(request: Request, pid: int):
+    data = await request.json()
+    action = data.get("action")
+    with db() as conn:
+        p = conn.execute("SELECT anchor_category_id FROM providers WHERE id=?", (pid,)).fetchone()
+        anchor_pos = None
+        if p and p["anchor_category_id"]:
+            row = conn.execute(
+                "SELECT position FROM groups WHERE provider_id=? AND category_id=? AND present=1",
+                (pid, p["anchor_category_id"]),
+            ).fetchone()
+            anchor_pos = row["position"] if row else None
+        ids = data.get("ids")
+        if action in ("show", "hide") and isinstance(ids, list):
+            val = 1 if action == "show" else 0
+            conn.executemany(
+                "UPDATE groups SET enabled=?, decided_by='you' WHERE id=? AND provider_id=?",
+                [(val, int(i), pid) for i in ids],
+            )
+        elif action == "hide_below_anchor" and anchor_pos is not None:
+            conn.execute(
+                "UPDATE groups SET enabled=0, decided_by='you' WHERE provider_id=? AND present=1 AND position>?",
+                (pid, anchor_pos),
+            )
+        else:
+            raise HTTPException(400, "unknown action")
+    service.request_rebuild()
+    return {"ok": True}
+
+
+@app.get("/api/groups/{gid}/channels")
+async def group_channels(gid: int):
+    with db() as conn:
+        g = conn.execute("SELECT provider_id, category_id FROM groups WHERE id=?", (gid,)).fetchone()
+        if g is None:
+            raise HTTPException(404)
+        rows = conn.execute(
+            "SELECT id, name, chno, hidden, epg_channel_id, logo FROM channels"
+            " WHERE provider_id=? AND category_id=? AND present=1 ORDER BY position",
+            (g["provider_id"], g["category_id"]),
+        ).fetchall()
+    return [dict(r) for r in rows]
+
+
+@app.post("/api/channels/{cid}/hidden")
+async def channel_hidden(request: Request, cid: int):
+    data = await request.json()
+    with db() as conn:
+        conn.execute("UPDATE channels SET hidden=? WHERE id=?", (1 if data.get("hidden") else 0, cid))
+    service.request_rebuild()
+    return {"ok": True}
+
+
+# -------------------------------------------------------- dummy EPG ----
+
+DUMMY_SETTINGS = ("dummy_source_tz", "dummy_duration_min", "dummy_fallback_block_min",
+                  "dummy_title_cleanup", "dummy_days")
+
+
+@app.get("/dummy", response_class=HTMLResponse)
+async def dummy_page(request: Request):
+    with db() as conn:
+        settings = get_settings(conn)
+        rules = conn.execute("SELECT * FROM dummy_rules ORDER BY position, id").fetchall()
+        rows = output.output_channels(conn)
+    no_epg = [r for r in rows if not r["epg_channel_id"]][:200]
+    now = datetime.now(timezone.utc)
+    preview = []
+    for r in no_epg:
+        ev = dummy.parse_event(r["name"], rules, settings, now)
+        preview.append({
+            "name": r["name"], "group": r["group_name"],
+            "title": ev.title if ev else None,
+            "when": dummy.fmt_local(ev.start, config.DISPLAY_TZ) if ev else None,
+            "rule": ev.rule if ev else None,
+        })
+    return render(request, "dummy.html", settings=settings, rules=rules, preview=preview,
+                  display_tz=config.DISPLAY_TZ, total_no_epg=sum(1 for r in rows if not r["epg_channel_id"]))
+
+
+@app.post("/dummy/settings")
+async def dummy_settings(request: Request):
+    form = await request.form()
+    with db() as conn:
+        for key in DUMMY_SETTINGS:
+            if key in form:
+                set_setting(conn, key, str(form.get(key)).strip())
+        set_setting(conn, "dummy_fallback", "1" if form.get("dummy_fallback") else "0")
+    service.request_rebuild()
+    return RedirectResponse("/dummy", status_code=303)
+
+
+def _check_regex(pattern: str) -> str | None:
+    try:
+        re.compile(pattern)
+    except re.error as exc:
+        return str(exc)
+    return None
+
+
+@app.post("/dummy/rules")
+async def dummy_rule_add(name: str = Form(""), pattern: str = Form(...)):
+    if _check_regex(pattern):
+        raise HTTPException(400, f"Invalid pattern: {_check_regex(pattern)}")
+    with db() as conn:
+        conn.execute(
+            "INSERT INTO dummy_rules(name, pattern, enabled, position)"
+            " VALUES (?, ?, 1, (SELECT COALESCE(MAX(position),0)+1 FROM dummy_rules))",
+            (name.strip(), pattern),
+        )
+    service.request_rebuild()
+    return RedirectResponse("/dummy", status_code=303)
+
+
+@app.post("/dummy/rules/{rid}")
+async def dummy_rule_update(rid: int, name: str = Form(""), pattern: str = Form(...), enabled: str = Form("")):
+    if _check_regex(pattern):
+        raise HTTPException(400, f"Invalid pattern: {_check_regex(pattern)}")
+    with db() as conn:
+        conn.execute("UPDATE dummy_rules SET name=?, pattern=?, enabled=? WHERE id=?",
+                     (name.strip(), pattern, 1 if enabled else 0, rid))
+    service.request_rebuild()
+    return RedirectResponse("/dummy", status_code=303)
+
+
+@app.post("/dummy/rules/{rid}/delete")
+async def dummy_rule_delete(rid: int):
+    with db() as conn:
+        conn.execute("DELETE FROM dummy_rules WHERE id=?", (rid,))
+    service.request_rebuild()
+    return RedirectResponse("/dummy", status_code=303)
+
+
+@app.post("/dummy/rules/{rid}/move")
+async def dummy_rule_move(rid: int, direction: str = Form(...)):
+    with db() as conn:
+        rules = [r["id"] for r in conn.execute("SELECT id FROM dummy_rules ORDER BY position, id")]
+        if rid in rules:
+            i = rules.index(rid)
+            j = i - 1 if direction == "up" else i + 1
+            if 0 <= j < len(rules):
+                rules[i], rules[j] = rules[j], rules[i]
+            conn.executemany("UPDATE dummy_rules SET position=? WHERE id=?", [(p, r) for p, r in enumerate(rules)])
+    service.request_rebuild()
+    return RedirectResponse("/dummy", status_code=303)
+
+
+@app.get("/api/dummy/test")
+async def dummy_test(name: str, pattern: str | None = None):
+    with db() as conn:
+        settings = get_settings(conn)
+        if pattern:
+            err = _check_regex(pattern)
+            if err:
+                return {"ok": False, "error": err}
+            rules = [{"id": 0, "name": "pattern being edited", "pattern": pattern, "enabled": 1}]
+        else:
+            rules = conn.execute("SELECT * FROM dummy_rules ORDER BY position, id").fetchall()
+    ev = dummy.parse_event(name, rules, settings)
+    if not ev:
+        return {"ok": True, "match": False}
+    return {"ok": True, "match": True, "title": ev.title, "when": dummy.fmt_local(ev.start, config.DISPLAY_TZ),
+            "rule": ev.rule}
+
+
+# ----------------------------------------------------------- settings ----
+
+GENERAL_SETTINGS = ("refresh_hours", "epg_hours", "group_title_format", "epg_past_hours", "epg_future_days")
+
+
+@app.get("/settings", response_class=HTMLResponse)
+async def settings_page(request: Request):
+    with db() as conn:
+        settings = get_settings(conn)
+    return render(request, "settings.html", settings=settings, urls=output_urls(request, settings["output_token"]),
+                  display_tz=config.DISPLAY_TZ, ui_password=bool(config.UI_PASSWORD))
+
+
+@app.post("/settings")
+async def settings_save(request: Request):
+    form = await request.form()
+    with db() as conn:
+        for key in GENERAL_SETTINGS:
+            if key in form:
+                set_setting(conn, key, str(form.get(key)).strip())
+    service.request_rebuild()
+    return RedirectResponse("/settings", status_code=303)
+
+
+@app.post("/settings/token")
+async def regenerate_token():
+    with db() as conn:
+        set_setting(conn, "output_token", secrets.token_urlsafe(16))
+        log_event(conn, "settings", "Output link token changed - update the links in your apps")
+    return RedirectResponse("/settings", status_code=303)
+
+
+# ------------------------------------------------------------ outputs ----
+
+def _check_token(token: str) -> None:
+    with db() as conn:
+        expected = get_settings(conn)["output_token"]
+    if not secrets.compare_digest(token, expected):
+        raise HTTPException(404)
+
+
+async def _ensure_built() -> None:
+    if not (config.OUT_DIR / output.PLAYLIST_BODY).exists() or not (config.OUT_DIR / output.EPG_FILE).exists():
+        await asyncio.to_thread(service.rebuild_now)
+
+
+@app.get("/out/{token}/playlist.m3u")
+async def out_playlist(request: Request, token: str):
+    _check_token(token)
+    await _ensure_built()
+    epg = output_urls(request, token)["epg"]
+    return PlainTextResponse(output.playlist_text(epg), media_type="audio/x-mpegurl")
+
+
+@app.get("/out/{token}/epg.xml")
+async def out_epg(token: str):
+    _check_token(token)
+    await _ensure_built()
+    return FileResponse(config.OUT_DIR / output.EPG_FILE, media_type="application/xml")
+
+
+@app.get("/out/{token}/epg.xml.gz")
+async def out_epg_gz(token: str):
+    _check_token(token)
+    await _ensure_built()
+    return FileResponse(config.OUT_DIR / output.EPG_GZ, media_type="application/gzip")
+
+
+@app.get("/health")
+async def health():
+    return {"ok": True, "version": config.VERSION}

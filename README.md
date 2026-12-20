@@ -1,0 +1,94 @@
+# CoalTV
+
+Merges your IPTV providers into **one playlist and one guide link**, hides the junk you don't want, and lets
+new event groups through automatically.
+
+- **Hide-only.** Everything shows unless you switch it off. New channels in a shown group just appear.
+- **Anchor group.** Pick a group per provider. When the provider adds a *new* group **above** it (where they put
+  the big events), it's shown automatically; new groups **below** it start hidden. Your own choices always win.
+- **Both providers in one link**, each labeled (`A | Sports`, `B | Sports`), with stable channel numbers.
+- **Direct stream links.** Apps play straight from the provider; nothing is proxied or re-streamed.
+- **Dummy guide** for channels without guide data. Reads the event and time out of names like
+  `PPV 01: UFC 300 12/21 7PM ET` and shows *Upcoming → the event → Ended*. Rules are editable, with a tester.
+
+Works with Xtream Codes providers.
+
+## Run it (Dockhand / Docker Compose)
+
+```yaml
+services:
+  coaltv:
+    image: ghcr.io/coalgreen/coaltv:latest
+    container_name: coaltv
+    restart: unless-stopped
+    ports:
+      - "8282:8282"
+    environment:
+      - TZ=America/Phoenix
+      - UI_PASSWORD=        # optional: password for the web UI
+    volumes:
+      - ./data:/data
+```
+
+Open `http://<host>:8282`, add your providers, then copy the **Playlist** and **Guide** links from the dashboard
+into your IPTV app.
+
+> If the GitHub repo is private, its image is private too. Either make the package public
+> (GitHub → your profile → Packages → coaltv → Package settings → Change visibility; the image contains
+> no secrets), or give Dockhand a GitHub token with `read:packages` for `ghcr.io`.
+
+### Environment variables
+
+| Variable | Default | What it does |
+|---|---|---|
+| `TZ` | `America/Phoenix` | Timezone for times shown in the UI and dummy guide |
+| `UI_PASSWORD` | *(empty)* | Password for the web UI (basic auth, any username). Output links use their own token. |
+| `PUID` / `PGID` | `1000` | Owner of the files in `/data` |
+| `COALTV_USER_AGENT` | `VLC/3.0.20 LibVLC/3.0.20` | User-Agent sent to providers |
+
+## Using it
+
+1. **Add a provider**: server URL, username, password, and a short label (e.g. `A`). *Test login* checks the account.
+2. **Groups page**: switch off what you don't want. Click a group name to hide single channels.
+3. **Set the anchor**: click *Set anchor* on the group that marks the end of "the good stuff". The dashed line
+   shows the split.
+4. **Dummy EPG page**: type a channel name into the tester to see how it's read. The table at the bottom shows how
+   every channel without a guide is being handled.
+
+Lineups refresh every 6 hours and guides every 12 (change it in Settings). The dashboard's *Recent activity*
+shows new groups and what was decided for them.
+
+**Keep the output links private.** They contain your provider logins (inside the stream URLs). If one leaks,
+use *Generate new links* in Settings.
+
+## Updating
+
+Every push to `main` runs the tests and publishes `ghcr.io/coalgreen/coaltv:latest` (plus a `sha-…` tag).
+Tag a release (`git tag v0.2.0 && git push --tags`) to also get a `:v0.2.0` image you can pin. In Dockhand, pull and
+redeploy the stack.
+
+## Developing
+
+```bash
+git clone git@github.com:coalgreen/coaltv.git && cd coaltv
+python3 -m venv .venv && . .venv/bin/activate
+pip install -r requirements.txt pytest
+pytest -q
+
+# Try it against the fake provider in tests/:
+uvicorn tests.mock_xtream:app --port 9901 &
+DATA_DIR=./data uvicorn app.main:app --reload --port 8282
+# then add a provider with server 127.0.0.1:9901, user demo, password secret
+```
+
+Code map:
+
+| File | Does |
+|---|---|
+| `app/xtream.py` | Talks to Xtream providers (login test, lineup, guide download) |
+| `app/sync.py` | Applies a lineup: group rules, anchor logic, stable channel numbers |
+| `app/output.py` | Builds the merged M3U and XMLTV files |
+| `app/dummy.py` | Reads events out of channel names; makes dummy guide blocks |
+| `app/service.py` | Scheduled refreshes and batched rebuilds |
+| `app/main.py` | Web UI routes, small JSON API, output links |
+| `app/db.py` | SQLite schema, default settings and dummy rules |

@@ -1,0 +1,13 @@
+services:
+  coaltv:
+    image: ghcr.io/coalgreen/coaltv:latest   # or pin a version, e.g. :v0.1.0
+    container_name: coaltv
+    restart: unless-stopped
+    ports:
+      - "8282:8282"
+    environment:
+      - TZ=America/Phoenix
+      # Optional password for the web UI (any username). Leave empty for no password.
+      - UI_PASSWORD=${UI_PASSWORD:-}
+    volumes:
+      - ./data:/data

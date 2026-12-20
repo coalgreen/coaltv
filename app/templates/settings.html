@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Settings · CoalTV{% endblock %}
+{% block content %}
+<section class="card narrow">
+  <h2>Settings</h2>
+  <form method="post" action="/settings" class="grid-form">
+    <label>Refresh lineups every (hours) <input name="refresh_hours" type="number" min="1" step="0.5" value="{{ settings.refresh_hours }}"></label>
+    <label>Download guides every (hours) <input name="epg_hours" type="number" min="1" step="0.5" value="{{ settings.epg_hours }}"></label>
+    <label>Group name format <input name="group_title_format" value="{{ settings.group_title_format }}">
+      <span class="hint">{label} is the provider's label, {group} the provider's group name.</span></label>
+    <label>Guide: hours of past shows to keep <input name="epg_past_hours" type="number" min="0" value="{{ settings.epg_past_hours }}"></label>
+    <label>Guide: days ahead to include <input name="epg_future_days" type="number" min="1" max="14" value="{{ settings.epg_future_days }}"></label>
+    <div><button class="btn primary">Save</button></div>
+  </form>
+</section>
+
+<section class="card narrow">
+  <h2>Output links</h2>
+  <p class="muted small">The random part of these links works like a password. Anyone with the link can load your playlist,
+    which contains your provider logins, so keep it private.</p>
+  <div class="link-row"><label>Playlist</label><input readonly value="{{ urls.m3u }}"><button class="btn" data-copy="{{ urls.m3u }}">Copy</button></div>
+  <div class="link-row"><label>Guide</label><input readonly value="{{ urls.epg }}"><button class="btn" data-copy="{{ urls.epg }}">Copy</button></div>
+  <form method="post" action="/settings/token" onsubmit="return confirm('Your apps will stop loading the old links until you update them. Continue?')">
+    <button class="btn danger">Generate new links</button>
+  </form>
+</section>
+
+<section class="card narrow">
+  <h2>About</h2>
+  <p class="small">Display timezone: {{ display_tz }} · Web UI password: {{ 'on' if ui_password else 'off (set UI_PASSWORD to enable)' }}</p>
+  <form method="post" action="/rebuild"><button class="btn">Rebuild playlist and guide now</button></form>
+</section>
+{% endblock %}

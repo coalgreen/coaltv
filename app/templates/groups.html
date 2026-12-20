@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block title %}{{ p.name }} groups · CoalTV{% endblock %}
+{% block content %}
+{% if request.query_params.get('importing') or request.query_params.get('refreshing') %}
+<p class="notice">Fetching the lineup from {{ p.name }}… <a href="/providers/{{ p.id }}/groups">reload</a> in a moment.</p>
+{% endif %}
+
+{% set present = groups|selectattr('present')|list %}
+{% set missing = groups|rejectattr('present')|list %}
+{% set anchor = p.anchor_category_id %}
+
+<section class="card">
+  <div class="row between">
+    <div>
+      <h2>{{ p.name }} <span class="muted">groups</span></h2>
+      <p class="muted small">{{ present|selectattr('enabled')|list|length }} of {{ present|length }} shown ·
+        lineup refreshed {{ p.last_refresh|ago }}{% if p.last_error %} · <span class="error">{{ p.last_error }}</span>{% endif %}</p>
+    </div>
+    <div class="row">
+      <form method="post" action="/providers/{{ p.id }}/refresh"><button class="btn">Refresh now</button></form>
+      <a class="btn" href="/providers/{{ p.id }}/edit">Edit provider</a>
+    </div>
+  </div>
+  <details class="help">
+    <summary>How this works</summary>
+    <ul>
+      <li>Everything is shown unless you switch it off. Channels added to a shown group appear automatically.</li>
+      <li>Pick an <b>anchor</b> group. When the provider adds a <b>new</b> group <b>above</b> the anchor (where they put
+        the important stuff), it's shown automatically. New groups <b>below</b> it start hidden.</li>
+      <li>Your own on/off choices are never overridden. Click a group name to hide single channels.</li>
+    </ul>
+  </details>
+
+  <div class="toolbar">
+    <input type="search" id="filter" placeholder="Filter groups…">
+    <select id="view">
+      <option value="all">All groups</option>
+      <option value="on">Shown</option>
+      <option value="off">Hidden</option>
+      <option value="new">New this week</option>
+    </select>
+    <span class="spacer"></span>
+    <span class="muted small" id="sel-count"></span>
+    <button class="btn" data-bulk="show">Show selected</button>
+    <button class="btn" data-bulk="hide">Hide selected</button>
+    {% if anchor %}<button class="btn" data-bulk="hide_below_anchor">Hide all below anchor</button>{% endif %}
+  </div>
+
+  {% if not present %}
+    <p class="muted">No groups yet. If you just added this provider, give it a moment and reload.</p>
+  {% endif %}
+
+  <ul class="groups" id="groups" data-pid="{{ p.id }}">
+  {% for g in present %}
+    {% set is_anchor = (g.category_id == anchor) %}
+    <li class="group {{ 'on' if g.enabled else 'off' }} {{ 'anchor' if is_anchor }}"
+        data-id="{{ g.id }}" data-cid="{{ g.category_id }}" data-name="{{ g.name|lower }}"
+        data-enabled="{{ g.enabled }}" data-new="{{ 1 if g.added_later and is_recent(g.first_seen) else 0 }}">
+      <input type="checkbox" class="sel" title="Select">
+      <label class="switch" title="Show / hide"><input type="checkbox" class="toggle" {{ 'checked' if g.enabled }}><span></span></label>
+      <button class="gname" type="button">{{ g.name }}</button>
+      <span class="count">{{ g.channel_count }}</span>
+      {% if g.added_later and is_recent(g.first_seen) %}<span class="tag new">new</span>{% endif %}
+      {% if g.decided_by in ('above anchor', 'below anchor', 'new default') %}<span class="tag subtle">auto: {{ g.decided_by }}</span>{% endif %}
+      <span class="spacer"></span>
+      {% if is_anchor %}
+        <button class="btn small anchor-btn active" data-clear="1" title="Clear anchor">⚓ Anchor</button>
+      {% else %}
+        <button class="btn small anchor-btn" title="Set as anchor">Set anchor</button>
+      {% endif %}
+      <ul class="channels" hidden></ul>
+    </li>
+    {% if is_anchor %}
+    <li class="anchor-line">▲ new groups above here appear automatically · ▼ new groups below here start hidden</li>
+    {% endif %}
+  {% endfor %}
+  </ul>
+
+  {% if missing %}
+  <details class="missing">
+    <summary>{{ missing|length }} groups no longer offered by the provider</summary>
+    <p class="muted small">Kept so your choice is remembered if they come back.</p>
+    <ul class="plain">{% for g in missing %}<li>{{ g.name }} <span class="muted small">({{ 'shown' if g.enabled else 'hidden' }}, last seen {{ g.last_seen|ago }})</span></li>{% endfor %}</ul>
+  </details>
+  {% endif %}
+</section>
+{% endblock %}
+{% block scripts %}<script src="/static/groups.js"></script>{% endblock %}

@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="card narrow">
+  <h2>{{ 'Edit provider' if p.id else 'Add provider' }}</h2>
+  {% if error %}<p class="error">{{ error }}</p>{% endif %}
+  <form method="post" action="{{ '/providers/%d' % p.id if p.id else '/providers' }}" id="provider-form">
+    <label>Name <input name="name" value="{{ p.name }}" required placeholder="e.g. Provider A"></label>
+    <label>Label in group names <input name="label" value="{{ p.label }}" placeholder="e.g. A">
+      <span class="hint">Groups show up as "A | Sports" so you can tell providers apart. Leave empty for no prefix.</span></label>
+    <label>Server URL <input name="base_url" value="{{ p.base_url }}" required placeholder="http://example.com:8080"></label>
+    <div class="two">
+      <label>Username <input name="username" value="{{ p.username }}" required autocomplete="off"></label>
+      <label>Password <input name="password" type="password" value="" {{ '' if p.id else 'required' }} autocomplete="new-password"
+        placeholder="{{ 'leave blank to keep current' if p.id else '' }}"></label>
+    </div>
+    <div class="two">
+      <label>Stream format
+        <select name="stream_ext">
+          <option value="ts" {{ 'selected' if p.stream_ext == 'ts' }}>MPEG-TS (.ts)</option>
+          <option value="m3u8" {{ 'selected' if p.stream_ext == 'm3u8' }}>HLS (.m3u8)</option>
+        </select>
+        <span class="hint">TS works in most apps. Try HLS if an Apple app has trouble.</span>
+      </label>
+      <label>Channel numbers start at <input name="chno_start" type="number" min="1" value="{{ p.chno_start }}">
+        <span class="hint">Numbers stay fixed once given out.</span></label>
+    </div>
+    <label>New groups when no anchor is set
+      <select name="new_group_default">
+        <option value="show" {{ 'selected' if p.new_group_default == 'show' }}>Show them</option>
+        <option value="hide" {{ 'selected' if p.new_group_default == 'hide' }}>Hide them</option>
+      </select>
+      <span class="hint">Once you pick an anchor group, new groups above it are shown and new groups below it are hidden.</span>
+    </label>
+    <label class="check"><input type="checkbox" name="enabled" value="1" {{ 'checked' if p.enabled }}> Include this provider in the playlist</label>
+    <div class="row">
+      <button class="btn primary" type="submit">Save</button>
+      <button class="btn" type="button" id="test-btn">Test login</button>
+      <span id="test-result" class="small"></span>
+    </div>
+  </form>
+  {% if p.id %}
+  <form method="post" action="/providers/{{ p.id }}/delete" class="danger-zone"
+        onsubmit="return confirm('Delete {{ p.name }} and all its group choices?')">
+    <button class="btn danger">Delete provider</button>
+  </form>
+  {% endif %}
+</section>
+{% endblock %}
+{% block scripts %}
+<script>
+document.getElementById('test-btn').addEventListener('click', async () => {
+  const f = document.getElementById('provider-form');
+  const out = document.getElementById('test-result');
+  out.textContent = 'Testing…'; out.className = 'small muted';
+  const body = {id: {{ p.id or 'null' }}, base_url: f.base_url.value, username: f.username.value, password: f.password.value};
+  const r = await api('/api/providers/test', body);
+  if (r && r.ok) {
+    let exp = r.exp_date ? new Date(Number(r.exp_date) * 1000).toLocaleDateString() : 'no expiry';
+    out.textContent = `OK: ${r.status || 'active'}, expires ${exp}, ${r.active_cons ?? '?'}/${r.max_connections ?? '?'} connections in use`;
+    out.className = 'small ok';
+  } else {
+    out.textContent = (r && r.error) || 'Failed';
+    out.className = 'small error';
+  }
+});
+</script>
+{% endblock %}

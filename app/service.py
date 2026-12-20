@@ -1,0 +1,130 @@
+"""Background work: refreshing providers on a schedule and rebuilding outputs."""
+import asyncio
+import logging
+from datetime import datetime, timedelta, timezone
+
+from . import config, output
+from .db import db, get_settings, log_event, now_iso
+from .sync import apply_lineup
+from .xtream import XtreamError, download_epg, fetch_live
+
+log = logging.getLogger("coaltv")
+
+_refresh_lock = asyncio.Lock()
+_rebuild_event: asyncio.Event | None = None
+last_build: dict = {}
+
+
+def _parse(ts: str | None) -> datetime | None:
+    try:
+        return datetime.fromisoformat(ts) if ts else None
+    except ValueError:
+        return None
+
+
+def _due(ts: str | None, hours: float) -> bool:
+    last = _parse(ts)
+    return last is None or datetime.now(timezone.utc) - last >= timedelta(hours=hours)
+
+
+async def refresh_provider(pid: int, with_epg: bool = True) -> dict:
+    """Fetch one provider's lineup (and optionally its guide) and apply it."""
+    async with _refresh_lock:
+        with db() as conn:
+            provider = conn.execute("SELECT * FROM providers WHERE id=?", (pid,)).fetchone()
+        if provider is None:
+            return {"error": "provider not found"}
+        result: dict = {}
+        try:
+            cats, streams = await fetch_live(provider)
+            with db() as conn:
+                result = apply_lineup(conn, provider, cats, streams)
+        except XtreamError as exc:
+            with db() as conn:
+                conn.execute("UPDATE providers SET last_error=? WHERE id=?", (str(exc), pid))
+                log_event(conn, "error", f"{provider['name']}: {exc}", pid)
+            return {"error": str(exc)}
+
+        if with_epg:
+            try:
+                size = await download_epg(provider, config.EPG_DIR / f"{pid}.xml")
+                result["epg_bytes"] = size
+                with db() as conn:
+                    conn.execute("UPDATE providers SET last_epg_refresh=? WHERE id=?", (now_iso(), pid))
+            except XtreamError as exc:
+                result["epg_error"] = str(exc)
+                with db() as conn:
+                    log_event(conn, "error", f"{provider['name']}: {exc}", pid)
+
+    request_rebuild()
+    return result
+
+
+async def refresh_all() -> None:
+    with db() as conn:
+        ids = [r["id"] for r in conn.execute("SELECT id FROM providers WHERE enabled=1 ORDER BY sort_order, id")]
+    for pid in ids:
+        await refresh_provider(pid, with_epg=True)
+
+
+def rebuild_now() -> dict:
+    with db() as conn:
+        n = output.build_playlist(conn)
+        stats = output.build_epg(conn)
+    stats["playlist_channels"] = n
+    stats["built_at"] = now_iso()
+    last_build.clear()
+    last_build.update(stats)
+    return stats
+
+
+def request_rebuild() -> None:
+    """Ask the background worker to rebuild outputs soon (changes are batched)."""
+    if _rebuild_event is not None:
+        _rebuild_event.set()
+
+
+async def _rebuild_worker() -> None:
+    assert _rebuild_event is not None
+    while True:
+        await _rebuild_event.wait()
+        await asyncio.sleep(3)  # batch rapid clicks in the UI
+        _rebuild_event.clear()
+        try:
+            await asyncio.to_thread(rebuild_now)
+        except Exception:  # keep the worker alive no matter what
+            log.exception("rebuild failed")
+
+
+async def _scheduler() -> None:
+    await asyncio.sleep(10)
+    while True:
+        try:
+            with db() as conn:
+                settings = get_settings(conn)
+                providers = conn.execute(
+                    "SELECT id, last_refresh, last_epg_refresh FROM providers WHERE enabled=1 ORDER BY sort_order, id"
+                ).fetchall()
+            ph = float(settings.get("refresh_hours") or 6)
+            eh = float(settings.get("epg_hours") or 12)
+            for p in providers:
+                lineup_due = _due(p["last_refresh"], ph)
+                epg_due = _due(p["last_epg_refresh"], eh)
+                if lineup_due or epg_due:
+                    await refresh_provider(p["id"], with_epg=epg_due)
+            # The guide is time-based (dummy "Upcoming"/"Ended" blocks, rolling window),
+            # so rebuild it at least hourly even when nothing else changed.
+            if _due(last_build.get("built_at"), 1):
+                request_rebuild()
+        except Exception:
+            log.exception("scheduled refresh failed")
+        await asyncio.sleep(60)
+
+
+def start_background() -> list[asyncio.Task]:
+    global _rebuild_event
+    _rebuild_event = asyncio.Event()
+    tasks = [asyncio.create_task(_rebuild_worker()), asyncio.create_task(_scheduler())]
+    # Build outputs once at startup so the links work immediately.
+    _rebuild_event.set()
+    return tasks
