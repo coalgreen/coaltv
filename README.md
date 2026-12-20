@@ -6,6 +6,8 @@ new event groups through automatically.
 - **Hide-only.** Everything shows unless you switch it off. New channels in a shown group just appear.
 - **Anchor group.** Pick a group per provider. When the provider adds a *new* group **above** it (where they put
   the big events), it's shown automatically; new groups **below** it start hidden. Your own choices always win.
+- **Xtream login too.** Apps like TiviMate can log in to CoalTV as an Xtream Codes account instead of using the
+  links (live TV only).
 - **Both providers in one link**, each labeled (`A | Sports`, `B | Sports`), with stable channel numbers.
 - **Direct stream links.** Apps play straight from the provider; nothing is proxied or re-streamed.
 - **Dummy guide** for channels without guide data. Reads the event and time out of names like
@@ -31,7 +33,8 @@ services:
 ```
 
 Open `http://<host>:8282`, add your providers, then copy the **Playlist** and **Guide** links from the dashboard
-into your IPTV app.
+into your IPTV app. Or choose *Xtream Codes* in the app and enter the dashboard's **Server**, **Username** and
+**Password** (any username works; the password is the same token as in the links).
 
 > If the GitHub repo is private, its image is private too. Either make the package public
 > (GitHub → your profile → Packages → coaltv → Package settings → Change visibility; the image contains
@@ -60,6 +63,11 @@ into your IPTV app.
 
 Lineups refresh every 6 hours and guides every 12 (change it in Settings). The dashboard's *Recent activity*
 shows new groups and what was decided for them.
+
+**Xtream login.** Categories are your shown groups (named like the playlist), channel numbers match, and the guide
+is the same merged XMLTV. When the app plays a channel, CoalTV answers with a redirect to the provider's own stream
+link, so the video still comes straight from the provider. CoalTV must be reachable from the app to start a channel.
+Movies, series and catch-up are not served.
 
 **Keep the output links private.** They contain your provider logins (inside the stream URLs). If one leaks,
 use *Generate new links* in Settings.
@@ -92,6 +100,7 @@ Code map:
 | `app/xtream.py` | Talks to Xtream providers (login test, lineup, guide download) |
 | `app/sync.py` | Applies a lineup: group rules, anchor logic, stable channel numbers |
 | `app/output.py` | Builds the merged M3U and XMLTV files |
+| `app/xtream_out.py` | Answers as an Xtream Codes server (live TV) |
 | `app/dummy.py` | Reads events out of channel names; makes dummy guide blocks |
 | `app/service.py` | Scheduled refreshes and batched rebuilds |
 | `app/main.py` | Web UI routes, small JSON API, output links |

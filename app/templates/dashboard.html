@@ -13,6 +13,11 @@
   <div class="link-row"><label>Playlist (M3U)</label><input readonly value="{{ urls.m3u }}"><button class="btn" data-copy="{{ urls.m3u }}">Copy</button></div>
   <div class="link-row"><label>Guide (XMLTV)</label><input readonly value="{{ urls.epg }}"><button class="btn" data-copy="{{ urls.epg }}">Copy</button></div>
   <div class="link-row"><label>Guide (gzip)</label><input readonly value="{{ urls.epg_gz }}"><button class="btn" data-copy="{{ urls.epg_gz }}">Copy</button></div>
+  <h3 class="sub">Or log in as an Xtream account</h3>
+  <p class="muted small">For apps like TiviMate or IPTV Smarters: choose "Xtream Codes" and enter these. Live TV only.</p>
+  <div class="link-row"><label>Server</label><input readonly value="{{ urls.xtream.server }}"><button class="btn" data-copy="{{ urls.xtream.server }}">Copy</button></div>
+  <div class="link-row"><label>Username</label><input readonly value="{{ urls.xtream.username }}"><button class="btn" data-copy="{{ urls.xtream.username }}">Copy</button></div>
+  <div class="link-row"><label>Password</label><input readonly value="{{ urls.xtream.password }}"><button class="btn" data-copy="{{ urls.xtream.password }}">Copy</button></div>
   {% if build %}
   <p class="muted small">Last built {{ build.built_at|ago }}: {{ build.playlist_channels }} channels,
     {{ build.with_guide }} with real guide data, {{ build.dummy_channels }} using the dummy guide.</p>

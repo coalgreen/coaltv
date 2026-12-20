@@ -16,8 +16,8 @@ EPG_FILE = "epg.xml"
 EPG_GZ = "epg.xml.gz"
 
 OUTPUT_SQL = """
-SELECT c.id, c.provider_id, c.stream_id, c.name, c.logo, c.epg_channel_id, c.chno,
-       g.name AS group_name, p.label, p.name AS provider_name,
+SELECT c.id, c.provider_id, c.stream_id, c.name, c.logo, c.epg_channel_id, c.chno, c.first_seen,
+       g.id AS group_id, g.name AS group_name, p.label, p.name AS provider_name,
        p.base_url, p.username, p.password, p.stream_ext
 FROM channels c
 JOIN providers p ON p.id = c.provider_id

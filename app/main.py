@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTex
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import config, dummy, output, service
+from . import config, dummy, output, service, xtream_out
 from .db import db, get_settings, init_db, log_event, set_setting
 from .xtream import XtreamError, norm_base, test_login
 
@@ -90,13 +90,19 @@ def output_urls(request: Request, token: str) -> dict:
         "m3u": f"{base}/out/{token}/playlist.m3u",
         "epg": f"{base}/out/{token}/epg.xml",
         "epg_gz": f"{base}/out/{token}/epg.xml.gz",
+        "xtream": {"server": base, "username": xtream_out.USERNAME_HINT, "password": token},
     }
+
+
+XTREAM_FILES = ("/player_api.php", "/xmltv.php", "/get.php")
 
 
 @app.middleware("http")
 async def ui_auth(request: Request, call_next):
     path = request.url.path
-    if not config.UI_PASSWORD or path.startswith(("/out/", "/health", "/static/")):
+    # Output links and the Xtream API have their own token, so they skip the UI password.
+    if (not config.UI_PASSWORD or path.startswith(("/out/", "/health", "/static/", "/live/"))
+            or path in XTREAM_FILES):
         return await call_next(request)
     header = request.headers.get("authorization", "")
     if header.lower().startswith("basic "):
@@ -482,7 +488,7 @@ async def settings_save(request: Request):
 async def regenerate_token():
     with db() as conn:
         set_setting(conn, "output_token", secrets.token_urlsafe(16))
-        log_event(conn, "settings", "Output link token changed - update the links in your apps")
+        log_event(conn, "settings", "Output link token changed - update the links and Xtream password in your apps")
     return RedirectResponse("/settings", status_code=303)
 
 
@@ -520,6 +526,94 @@ async def out_epg_gz(token: str):
     _check_token(token)
     await _ensure_built()
     return FileResponse(config.OUT_DIR / output.EPG_GZ, media_type="application/gzip")
+
+
+# ----------------------------------------------------- Xtream output ----
+# CoalTV answers like an Xtream Codes server: any username, the output token as password.
+
+XTREAM_EMPTY = ("get_vod_categories", "get_vod_streams", "get_series_categories", "get_series")
+XTREAM_EMPTY_OBJ = ("get_vod_info", "get_series_info")
+
+
+async def _xtream_params(request: Request) -> dict:
+    params = dict(request.query_params)
+    if request.method == "POST":
+        try:
+            form = await request.form()
+            params.update({k: str(v) for k, v in form.items()})
+        except Exception:
+            pass
+    return params
+
+
+def _xtream_ok(username, password) -> bool:
+    with db() as conn:
+        return xtream_out.check_login(conn, username, password)
+
+
+@app.api_route("/player_api.php", methods=["GET", "POST"])
+async def xtream_api(request: Request):
+    q = await _xtream_params(request)
+    username, password, action = q.get("username"), q.get("password"), q.get("action")
+    if not _xtream_ok(username, password):
+        return JSONResponse({"user_info": {"auth": 0}})
+    if not action:
+        url = request.url
+        port = url.port or (443 if url.scheme == "https" else 80)
+        return xtream_out.account_info(username, password, url.hostname or "", port, url.scheme)
+    if action in XTREAM_EMPTY:
+        return []
+    if action in XTREAM_EMPTY_OBJ:
+        return {}
+    with db() as conn:
+        if action == "get_live_categories":
+            return xtream_out.live_categories(conn)
+        if action == "get_live_streams":
+            return xtream_out.live_streams(conn, q.get("category_id"))
+        if action in ("get_short_epg", "get_simple_data_table"):
+            tvg = xtream_out.channel_tvg_id(conn, q.get("stream_id"))
+        else:
+            return []
+    await _ensure_built()
+    try:
+        limit = int(q.get("limit") or 0) or None
+    except ValueError:
+        limit = None
+    return await asyncio.to_thread(xtream_out.short_epg, tvg, limit, action == "get_simple_data_table")
+
+
+@app.get("/xmltv.php")
+async def xtream_xmltv(username: str = "", password: str = ""):
+    if not _xtream_ok(username, password):
+        raise HTTPException(401)
+    await _ensure_built()
+    return FileResponse(config.OUT_DIR / output.EPG_FILE, media_type="application/xml")
+
+
+@app.get("/get.php")
+async def xtream_get(request: Request, username: str = "", password: str = ""):
+    if not _xtream_ok(username, password):
+        raise HTTPException(401)
+    await _ensure_built()
+    epg = str(request.url_for("xtream_xmltv").include_query_params(username=username, password=password))
+    return PlainTextResponse(output.playlist_text(epg), media_type="audio/x-mpegurl")
+
+
+@app.api_route("/live/{username}/{password}/{stream}", methods=["GET", "HEAD"])
+async def xtream_live(username: str, password: str, stream: str):
+    if not _xtream_ok(username, password):
+        raise HTTPException(401)
+    sid, _, ext = stream.partition(".")
+    try:
+        cid = int(sid)
+    except ValueError:
+        raise HTTPException(404)
+    with db() as conn:
+        target = xtream_out.stream_target(conn, cid, ext or None)
+    if not target:
+        raise HTTPException(404)
+    # Send the player straight to the provider; nothing is proxied.
+    return RedirectResponse(target, status_code=302)
 
 
 @app.get("/health")
