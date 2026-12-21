@@ -150,6 +150,7 @@ ul.plain { margin: .3rem 0; padding-left: 1.2rem; font-size: 14px; }
 .preview { width: 100%; border-collapse: collapse; font-size: 13px; }
 .preview th, .preview td { text-align: left; padding: .3rem .5rem; border-bottom: 1px solid var(--line); }
 .preview tr.matched td:nth-child(3) { color: var(--ok); }
+.preview tr.fallback td:nth-child(3) { color: var(--text); }
 
 .toast { position: fixed; bottom: 1.2rem; left: 50%; transform: translateX(-50%); background: #233149; color: var(--text); padding: .5rem 1rem; border-radius: 8px; border: 1px solid #36507a; font-size: 14px; z-index: 50; }
 .toast.bad { background: #3b2020; border-color: #6b2c2c; }

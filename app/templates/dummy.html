@@ -50,7 +50,7 @@
       <span class="hint">Removed from the start of titles, e.g. "PPV 01: ".</span></label>
     <label>Days of dummy guide <input name="dummy_days" type="number" min="1" max="7" value="{{ settings.dummy_days }}"></label>
     <label class="check"><input type="checkbox" name="dummy_fallback" value="1" {{ 'checked' if settings.dummy_fallback == '1' }}>
-      Channels with no event in the name get blocks titled with the channel name</label>
+      Channels with no time in the name get all-day blocks titled with the channel name (without "US: "-style prefixes)</label>
     <label>Block length (minutes) <input name="dummy_fallback_block_min" type="number" min="15" value="{{ settings.dummy_fallback_block_min }}"></label>
     <div><button class="btn primary">Save options</button></div>
   </form>
@@ -61,12 +61,13 @@
   <h2>Your channels without a guide <span class="muted small">({{ total_no_epg }}{% if total_no_epg > 200 %}, first 200 shown{% endif %})</span></h2>
   {% if not preview %}<p class="muted">Every channel in your playlist has guide data from its provider. 🎉</p>{% endif %}
   <table class="preview">
-    <thead><tr><th>Channel</th><th>Group</th><th>Event</th><th>Starts</th></tr></thead>
+    <thead><tr><th>Channel</th><th>Group</th><th>In the guide</th><th>Starts</th></tr></thead>
     <tbody>
     {% for x in preview %}
-      <tr class="{{ 'matched' if x.title else '' }}">
+      <tr class="{{ 'fallback' if x.fallback else 'matched' }}">
         <td>{{ x.name }}</td><td class="muted">{{ x.group }}</td>
-        <td>{{ x.title or '—' }}</td><td>{{ x.when or '' }}</td>
+        <td>{{ x.title or '—' }}</td>
+        <td>{% if x.when %}{{ x.when }}{% elif x.title %}<span class="muted small">no time · shown all day</span>{% endif %}</td>
       </tr>
     {% endfor %}
     </tbody>
@@ -88,7 +89,9 @@ nameInput.addEventListener('input', () => {
       out.innerHTML = `<b>${esc(r.title)}</b> · starts ${esc(r.when)} <span class="muted">(${esc(r.rule)})</span>`;
       out.className = 'small ok';
     } else {
-      out.textContent = 'No rule matched. This channel would get plain blocks with its name.';
+      out.textContent = r && r.fallback
+        ? `No time found. The guide will show "${r.fallback}" all day.`
+        : 'No time found, and name-only blocks are off, so this channel gets no guide.';
       out.className = 'small warn';
     }
   }, 250);

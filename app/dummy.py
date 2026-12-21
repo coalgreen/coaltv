@@ -24,6 +24,23 @@ TZ_ALIASES = {
 
 STRIP_CHARS = " -|:@([,."
 
+# "Lions at Vikings", "Chiefs @ Bills", "Man Utd v Chelsea": the part of a name that is the event.
+MATCHUP = re.compile(r"\s(?:vs?\.?|at|@)\s", re.IGNORECASE)
+# Stream-quality words that say nothing about the event ("... 7PM ET HD").
+QUALITY = re.compile(r"\b(?:f?hd|uhd|sd|[48]k|hevc|h\.?26[45]|\d{3,4}[pi]|\d{2}\s?fps|backup|raw)\b", re.IGNORECASE)
+# Country prefixes on channel names: "US: ", "UK| ", "|AR| ", "[DE] ", "USA: ". Any two letters, or a known
+# three-letter country code, so league names like "NFL |" or "PPV:" stay.
+COUNTRY_PREFIX = re.compile(r"^\s*[\[(|]?\s*(?P<code>[A-Za-z]{2,3})\s*[\])|:]\s*")
+COUNTRY3 = {"usa", "gbr", "can", "mex", "bra", "arg", "col", "esp", "por", "fra", "ger", "deu", "ita", "nld",
+            "bel", "swe", "nor", "den", "pol", "tur", "rus", "ind", "pak", "aus", "ksa", "uae", "irl", "phi"}
+
+
+def strip_country(name: str) -> str:
+    m = COUNTRY_PREFIX.match(name or "")
+    if m and (len(m.group("code")) == 2 or m.group("code").lower() in COUNTRY3):
+        return name[m.end():]
+    return name or ""
+
 
 @dataclass
 class Event:
@@ -48,6 +65,32 @@ def _clean_title(raw: str, cleanup: str) -> str:
         except re.error:
             pass
     return title
+
+
+def _after_time(rest: str, cleanup: str) -> str:
+    """Text that follows the time, if it says anything about the event."""
+    rest = _clean_title(rest, cleanup)
+    meaningful = QUALITY.sub(" ", rest).strip(STRIP_CHARS + ")]").strip()
+    return rest if re.search(r"[^\W\d_]{2,}", meaningful) else ""
+
+
+def _combine(before: str, after: str) -> str:
+    """Title from the text before and after the time. The side that reads like a matchup goes first:
+    "NFL | 4k - SNF 8:20pm Lions at Vikings" -> "Lions at Vikings (NFL | 4k - SNF)"."""
+    if not after:
+        return before
+    if not before:
+        return after
+    if MATCHUP.search(f" {after} ") and not MATCHUP.search(f" {before} "):
+        return f"{after} ({before})"
+    return f"{before} ({after})"
+
+
+def fallback_title(channel_name: str, cleanup: str = "") -> str:
+    """Guide title for a channel with no guide data and no time in its name: the name without
+    country prefixes like "US: " (and whatever the title cleanup removes)."""
+    trimmed = strip_country(channel_name)
+    return _clean_title(trimmed, cleanup) or _clean_title(channel_name, "") or channel_name
 
 
 def _hour24(hour: int, ampm: str | None) -> int | None:
@@ -121,11 +164,11 @@ def parse_event(name: str, rules, settings: dict, now: datetime | None = None) -
         except ValueError:
             continue
 
-        title = g.get("title", "")
-        if not title.strip(STRIP_CHARS):
-            # Title may follow the time instead (e.g. "8PM ET - Lakers vs Celtics").
-            title = name[m.end():]
-        title = _clean_title(title, cleanup) or _clean_title(name, cleanup) or name
+        # The event can be before the time ("UFC 300 7PM ET"), after it ("8PM ET - WWE Raw"), or both
+        # ("SNF 8:20pm Lions at Vikings").
+        before = _clean_title(strip_country(g.get("title", "")), cleanup)
+        after = _after_time(name[m.end():], cleanup)
+        title = _combine(before, after) or _clean_title(name, cleanup) or name
         return Event(title=title, start=start, rule=rule["name"] or f"rule {rule['id']}")
     return None
 
@@ -157,7 +200,7 @@ def programmes_for(channel_name: str, event: Event | None, settings: dict, windo
     if settings.get("dummy_fallback", "1") != "1":
         return out
     block = timedelta(minutes=max(15, int(settings.get("dummy_fallback_block_min") or 120)))
-    title = _clean_title(channel_name, "") or channel_name
+    title = fallback_title(channel_name, settings.get("dummy_title_cleanup") or "")
     cursor = window_start.replace(minute=0, second=0, microsecond=0)
     while cursor < window_end:
         out.append((cursor, cursor + block, title, channel_name))

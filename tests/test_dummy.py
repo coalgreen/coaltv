@@ -50,3 +50,42 @@ def test_fallback_blocks():
     assert len(blocks) == 3 and all(b[2] == "BBC One" for b in blocks)
     off = dict(DEFAULT_SETTINGS, dummy_fallback="0")
     assert programmes_for("BBC One", None, off, start, end, "America/Phoenix") == []
+
+
+@pytest.mark.parametrize("name,title,iso", [
+    # Event after the time, label before it: the matchup goes first.
+    ("NFL | 4k - SNF 8:20pm Lions at Vikings", "Lions at Vikings (NFL | 4k - SNF)", "2026-12-21T01:20:00+00:00"),
+    ("EPL 12/26 7:30am UK Man Utd v Chelsea", "Man Utd v Chelsea (EPL)", "2026-12-26T07:30:00+00:00"),
+    # Event before the time, extra words after it.
+    ("NFL 05: Chiefs @ Bills 12/21 8PM ET Week 16", "Chiefs @ Bills (Week 16)", "2026-12-22T01:00:00+00:00"),
+    ("UFC 300 12/21 7PM ET Main Card", "UFC 300 (Main Card)", "2026-12-22T00:00:00+00:00"),
+    # Quality tags after the time are ignored.
+    ("PPV 01: UFC 300 12/21 7PM ET FHD", "UFC 300", "2026-12-22T00:00:00+00:00"),
+    ("PPV 02: Boxing 12/21 9PM ET (4K)", "Boxing", "2026-12-22T02:00:00+00:00"),
+    # Country prefixes come off, league names stay.
+    ("US: Moto GP 01: Big Game 12/23 8PM ET", "Big Game", "2026-12-24T01:00:00+00:00"),
+    ("USA | Lakers vs Celtics 12/21 7:30 PM ET", "Lakers vs Celtics", "2026-12-22T00:30:00+00:00"),
+])
+def test_title_around_the_time(name, title, iso):
+    ev = parse_event(name, RULES, DEFAULT_SETTINGS, NOW)
+    assert ev is not None
+    assert ev.title == title
+    assert ev.start.astimezone(timezone.utc).isoformat() == iso
+
+
+@pytest.mark.parametrize("name,title", [
+    ("US: Moto GP", "Moto GP"),
+    ("US: Great American Adventures", "Great American Adventures"),
+    ("|AR| BEIN 1", "BEIN 1"),
+    ("UK| Sky Sports Main Event", "Sky Sports Main Event"),
+    ("[DE] Sky Bundesliga", "Sky Bundesliga"),
+    ("ESPN HD", "ESPN HD"),
+    ("NFL RedZone", "NFL RedZone"),
+    ("USA: Golf Channel", "Golf Channel"),
+    ("NBA: League Pass 1", "NBA: League Pass 1"),
+])
+def test_fallback_title(name, title):
+    from app.dummy import fallback_title
+    assert fallback_title(name, DEFAULT_SETTINGS["dummy_title_cleanup"]) == title
+    blocks = programmes_for(name, None, DEFAULT_SETTINGS, NOW, NOW + timedelta(hours=4), "America/Phoenix")
+    assert blocks and all(b[2] == title and b[3] == name for b in blocks)

@@ -370,13 +370,16 @@ async def dummy_page(request: Request):
     no_epg = [r for r in rows if not r["epg_channel_id"]][:200]
     now = datetime.now(timezone.utc)
     preview = []
+    fallback_on = settings.get("dummy_fallback", "1") == "1"
+    cleanup = settings.get("dummy_title_cleanup") or ""
     for r in no_epg:
         ev = dummy.parse_event(r["name"], rules, settings, now)
         preview.append({
             "name": r["name"], "group": r["group_name"],
-            "title": ev.title if ev else None,
+            "title": ev.title if ev else (dummy.fallback_title(r["name"], cleanup) if fallback_on else None),
             "when": dummy.fmt_local(ev.start, config.DISPLAY_TZ) if ev else None,
             "rule": ev.rule if ev else None,
+            "fallback": ev is None,
         })
     return render(request, "dummy.html", settings=settings, rules=rules, preview=preview,
                   display_tz=config.DISPLAY_TZ, total_no_epg=sum(1 for r in rows if not r["epg_channel_id"]))
@@ -462,7 +465,10 @@ async def dummy_test(name: str, pattern: str | None = None):
             rules = conn.execute("SELECT * FROM dummy_rules ORDER BY position, id").fetchall()
     ev = dummy.parse_event(name, rules, settings)
     if not ev:
-        return {"ok": True, "match": False}
+        fallback = None
+        if settings.get("dummy_fallback", "1") == "1":
+            fallback = dummy.fallback_title(name, settings.get("dummy_title_cleanup") or "")
+        return {"ok": True, "match": False, "fallback": fallback}
     return {"ok": True, "match": True, "title": ev.title, "when": dummy.fmt_local(ev.start, config.DISPLAY_TZ),
             "rule": ev.rule}
 
