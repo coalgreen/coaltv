@@ -84,6 +84,10 @@ def render(request: Request, name: str, **ctx) -> HTMLResponse:
     return templates.TemplateResponse(request, name, ctx)
 
 
+def art_base(request: Request, token: str) -> str:
+    return f"{str(request.base_url).rstrip('/')}/out/{token}/art"
+
+
 def output_urls(request: Request, token: str) -> dict:
     base = str(request.base_url).rstrip("/")
     return {
@@ -486,7 +490,10 @@ async def dummy_test(name: str, pattern: str | None = None, group: str = ""):
         elif not league:
             result["art_note"] = "No artwork: no league keyword in the name (the group name is checked too when building)"
         else:
-            result["art"] = {"league": league, "teams": teams, **artwork.urls(base, league, teams)}
+            with db() as conn:
+                token = get_settings(conn)["output_token"]
+            # Served by CoalTV itself, like the apps get them.
+            result["art"] = {"league": league, "teams": teams, **artwork.published(league, teams, f"/out/{token}/art")}
     return result
 
 
@@ -542,21 +549,38 @@ async def out_playlist(request: Request, token: str):
     _check_token(token)
     await _ensure_built()
     epg = output_urls(request, token)["epg"]
-    return PlainTextResponse(output.playlist_text(epg), media_type="audio/x-mpegurl")
+    return PlainTextResponse(output.playlist_text(epg, art_base(request, token)), media_type="audio/x-mpegurl")
 
 
 @app.get("/out/{token}/epg.xml")
-async def out_epg(token: str):
+async def out_epg(request: Request, token: str):
     _check_token(token)
     await _ensure_built()
-    return FileResponse(config.OUT_DIR / output.EPG_FILE, media_type="application/xml")
+    path = await asyncio.to_thread(output.epg_file, art_base(request, token))
+    return FileResponse(path, media_type="application/xml")
 
 
 @app.get("/out/{token}/epg.xml.gz")
-async def out_epg_gz(token: str):
+async def out_epg_gz(request: Request, token: str):
     _check_token(token)
     await _ensure_built()
-    return FileResponse(config.OUT_DIR / output.EPG_GZ, media_type="application/gzip")
+    path = await asyncio.to_thread(output.epg_file, art_base(request, token), True)
+    return FileResponse(path, media_type="application/gzip")
+
+
+@app.get("/out/{token}/art/{rest:path}")
+async def out_art(token: str, rest: str):
+    """Matchup pictures: fetched from game-thumbs once, then served from CoalTV's copy."""
+    _check_token(token)
+    parsed = artwork.parse_request(rest)
+    if not parsed:
+        raise HTTPException(404)
+    with db() as conn:
+        base = (get_settings(conn).get("gamethumbs_url") or "").strip()
+    path = await asyncio.to_thread(artwork.fetch, base, *parsed)
+    if not path:
+        raise HTTPException(404)
+    return FileResponse(path, media_type="image/png", headers={"Cache-Control": "public, max-age=86400"})
 
 
 # -------------------------------------------------------- connections ----
@@ -623,7 +647,7 @@ async def xtream_api(request: Request):
         # Off the event loop: matchup logos may need a quick check that game-thumbs is up.
         def streams():
             with db() as conn:
-                return xtream_out.live_streams(conn, q.get("category_id"))
+                return xtream_out.live_streams(conn, q.get("category_id"), art_base(request, password))
         return await asyncio.to_thread(streams)
     with db() as conn:
         if action == "get_live_categories":
@@ -641,11 +665,12 @@ async def xtream_api(request: Request):
 
 
 @app.get("/xmltv.php")
-async def xtream_xmltv(username: str = "", password: str = ""):
+async def xtream_xmltv(request: Request, username: str = "", password: str = ""):
     if not _xtream_ok(username, password):
         raise HTTPException(401)
     await _ensure_built()
-    return FileResponse(config.OUT_DIR / output.EPG_FILE, media_type="application/xml")
+    path = await asyncio.to_thread(output.epg_file, art_base(request, password))
+    return FileResponse(path, media_type="application/xml")
 
 
 @app.get("/get.php")
@@ -654,7 +679,7 @@ async def xtream_get(request: Request, username: str = "", password: str = ""):
         raise HTTPException(401)
     await _ensure_built()
     epg = str(request.url_for("xtream_xmltv").include_query_params(username=username, password=password))
-    return PlainTextResponse(output.playlist_text(epg), media_type="audio/x-mpegurl")
+    return PlainTextResponse(output.playlist_text(epg, art_base(request, password)), media_type="audio/x-mpegurl")
 
 
 @app.api_route("/live/{username}/{password}/{stream}", methods=["GET", "HEAD"])

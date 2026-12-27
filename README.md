@@ -84,7 +84,9 @@ webhook. You're notified once each time a provider fills up.
 game ("NFL Game Pass 03: Commanders vs. Vikings @ 26 Dec 07:45 PM ET"), CoalTV finds the league from keywords in the
 channel or group name (editable list, e.g. `NFL = nfl`) and links the guide entries to game-thumbs' matchup thumbnail;
 with the logo option on, the channel's logo becomes the matchup logo while the game is in its name. Unknown teams
-show game-thumbs' grey league logo. Channels without a game, or without a league keyword, keep their normal logo,
+show game-thumbs' grey league logo. Apps get the pictures from CoalTV itself (under the output link's address),
+so they only need to reach CoalTV, and pages opened over https don't block them; CoalTV fetches each picture from
+game-thumbs once and keeps a copy in `data/art` for two weeks. Channels without a game, or without a league keyword, keep their normal logo,
 and if game-thumbs doesn't answer when the guide is built, nothing changes. The name tester shows the pictures.
 
 **Keep the output links private.** They contain your provider logins (inside the stream URLs). If one leaks,

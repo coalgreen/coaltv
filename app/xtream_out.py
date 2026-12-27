@@ -84,7 +84,7 @@ def live_categories(conn: sqlite3.Connection) -> list[dict]:
     return list(seen.values())
 
 
-def live_streams(conn: sqlite3.Connection, category_id: str | None = None) -> list[dict]:
+def live_streams(conn: sqlite3.Connection, category_id: str | None = None, art_base: str = "") -> list[dict]:
     rules = conn.execute("SELECT * FROM dummy_rules ORDER BY position, id").fetchall()
     art = artwork.Artwork(get_settings(conn), rules)
     out = []
@@ -96,7 +96,7 @@ def live_streams(conn: sqlite3.Connection, category_id: str | None = None) -> li
             "name": r["name"],
             "stream_type": "live",
             "stream_id": r["id"],
-            "stream_icon": art.logo(r["name"], r["group_name"], r["logo"]) or "",
+            "stream_icon": artwork.fill(art.logo(r["name"], r["group_name"], r["logo"]) or "", art_base),
             "epg_channel_id": output.tvg_id(r),
             "added": _epoch(r["first_seen"]),
             "custom_sid": "",

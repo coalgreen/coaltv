@@ -6,10 +6,17 @@ want, the channel logo) at game-thumbs' matchup images. game-thumbs matches team
 city or abbreviation); fallback=true makes an unknown team a grey league logo instead of a broken image.
 
 Nothing changes unless an address is set, and nothing changes for a build where game-thumbs doesn't answer.
+
+Apps and browsers never talk to game-thumbs: the built files point at ART_PLACEHOLDER, which is swapped for
+CoalTV's own address (as the app reached it, with the output token) when a file is served, and CoalTV fetches
+each picture from game-thumbs once and keeps a copy.
 """
+import hashlib
 import logging
+import os
 import re
 import time
+from pathlib import Path
 from urllib.parse import quote
 
 import httpx
@@ -67,13 +74,85 @@ def slug(team: str) -> str:
     return re.sub(r"[^a-z0-9+]+", "-", dummy._clean_title(team, "").lower()).strip("-")
 
 
+# Stands in for "<CoalTV address>/out/<token>/art" in built files. A valid URL, so a file served without the
+# swap still parses; it just points nowhere.
+ART_PLACEHOLDER = "http://coaltv-art.invalid"
+KINDS = ("thumb", "logo")
+_SEGMENT = re.compile(r"^[a-z0-9+\-]+$")
+CACHE_DAYS = 14
+
+
+def art_path(league: str, teams: tuple[str, str]) -> str:
+    return "/".join(quote(p, safe="/") for p in (league, slug(teams[0]), slug(teams[1])))
+
+
 def urls(base: str, league: str, teams: tuple[str, str]) -> dict:
+    """game-thumbs' own addresses (what CoalTV fetches)."""
     root = base.rstrip("/")
-    path = "/".join(quote(p, safe="/") for p in (league, slug(teams[0]), slug(teams[1])))
+    path = art_path(league, teams)
     return {
         "thumb": f"{root}/{path}/thumb?fallback=true",
         "logo": f"{root}/{path}/logo?fallback=true",
     }
+
+
+def published(league: str, teams: tuple[str, str], prefix: str = ART_PLACEHOLDER) -> dict:
+    """The addresses that go into the guide, playlist and Xtream list."""
+    path = art_path(league, teams)
+    return {"thumb": f"{prefix}/{path}/thumb.png", "logo": f"{prefix}/{path}/logo.png"}
+
+
+def fill(text: str, art_base: str) -> str:
+    return text.replace(ART_PLACEHOLDER, art_base.rstrip("/")) if text else text
+
+
+def cache_dir() -> Path:
+    return config.DATA_DIR / "art"
+
+
+def parse_request(rest: str) -> tuple[str, str, str, str] | None:
+    """"nfl/a-team/b-team/thumb.png" (the league may have a slash, e.g. "ncaa/football")."""
+    parts = rest.strip("/").split("/")
+    if len(parts) < 4 or not parts[-1].endswith(".png"):
+        return None
+    kind = parts[-1][:-4]
+    league, t1, t2 = "/".join(parts[:-3]), parts[-3], parts[-2]
+    if kind not in KINDS or not all(_SEGMENT.match(p) for p in (*league.split("/"), t1, t2)):
+        return None
+    return league, t1, t2, kind
+
+
+def fetch(base: str, league: str, t1: str, t2: str, kind: str) -> Path | None:
+    """The picture from the cache, or fetched from game-thumbs and cached. None if neither works."""
+    key = hashlib.sha1(f"{league}/{t1}/{t2}/{kind}".encode()).hexdigest()[:20]
+    path = cache_dir() / f"{key}.png"
+    if path.exists() and time.time() - path.stat().st_mtime < CACHE_DAYS * 86400:
+        return path
+    if not base:
+        return path if path.exists() else None
+    url = f"{base.rstrip('/')}/{league}/{t1}/{t2}/{kind}"
+    try:
+        r = httpx.get(url, params={"fallback": "true"}, timeout=20, headers={"User-Agent": config.USER_AGENT})
+        if r.status_code == 200 and r.content[:8] == b"\x89PNG\r\n\x1a\n":
+            cache_dir().mkdir(parents=True, exist_ok=True)
+            tmp = path.with_suffix(f".{os.getpid()}.{time.monotonic_ns()}.tmp")
+            tmp.write_bytes(r.content)
+            os.replace(tmp, path)
+            return path
+        log.warning("game-thumbs answered HTTP %s for %s", r.status_code, url)
+    except httpx.HTTPError as exc:
+        log.warning("game-thumbs fetch failed for %s (%s)", url, exc.__class__.__name__)
+    return path if path.exists() else None   # an old copy beats nothing
+
+
+def prune_cache() -> None:
+    cutoff = time.time() - CACHE_DAYS * 86400
+    for f in cache_dir().glob("*") if cache_dir().exists() else []:
+        try:
+            if f.stat().st_mtime < cutoff:
+                f.unlink()
+        except OSError:
+            pass
 
 
 _health: dict = {"base": None, "ok": False, "at": 0.0}
@@ -114,7 +193,7 @@ class Artwork:
         league = find_league(self.leagues, *where) if teams else None
         if not teams or not league:
             return None
-        return {"league": league, "teams": teams, **urls(self.base, league, teams)}
+        return {"league": league, "teams": teams, **published(league, teams)}
 
     def for_channel(self, name: str, group_name: str, event=None, now=None) -> dict | None:
         if not self.on:

@@ -1,11 +1,14 @@
 """Building the merged playlist (M3U) and guide (XMLTV) files."""
 import gzip
+import hashlib
 import os
+import time
 import re
 import shutil
 import sqlite3
 import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from xml.sax.saxutils import escape, quoteattr
 
 from . import artwork, config, dummy
@@ -70,10 +73,45 @@ def build_playlist(conn: sqlite3.Connection) -> int:
     return len(rows)
 
 
-def playlist_text(epg_url: str) -> str:
+def playlist_text(epg_url: str, art_base: str | None = None) -> str:
     body_path = config.OUT_DIR / PLAYLIST_BODY
     body = body_path.read_text(encoding="utf-8") if body_path.exists() else ""
+    if art_base:
+        body = artwork.fill(body, art_base)
     return f'#EXTM3U url-tvg="{epg_url}" x-tvg-url="{epg_url}"\n' + body
+
+
+ART_MARKER = "epg.art"      # present when the built guide has matchup pictures in it
+VARIANTS = "variants"       # the guide with the picture address filled in, one per address apps use
+
+
+def epg_file(art_base: str | None, gz: bool = False) -> Path:
+    """The guide to serve: the built file, or (when it has matchup pictures) a copy with CoalTV's address in
+    them, made once per build for each address apps reach CoalTV by (LAN, Tailscale, a hostname...)."""
+    built = config.OUT_DIR / (EPG_GZ if gz else EPG_FILE)
+    if not art_base or not (config.OUT_DIR / ART_MARKER).exists():
+        return built
+    key = hashlib.sha1(art_base.encode()).hexdigest()[:12]
+    vdir = config.OUT_DIR / VARIANTS
+    xml = vdir / f"{key}.xml"
+    target = vdir / f"{key}.xml.gz" if gz else xml
+    source_mtime = (config.OUT_DIR / EPG_FILE).stat().st_mtime
+    if target.exists() and target.stat().st_mtime >= source_mtime:
+        return target
+    vdir.mkdir(parents=True, exist_ok=True)
+    unique = f".{os.getpid()}.{time.monotonic_ns()}.tmp"
+    if not (xml.exists() and xml.stat().st_mtime >= source_mtime):
+        tmp = xml.with_name(xml.name + unique)
+        with open(config.OUT_DIR / EPG_FILE, encoding="utf-8") as src, open(tmp, "w", encoding="utf-8") as dst:
+            for line in src:
+                dst.write(artwork.fill(line, art_base))
+        os.replace(tmp, xml)
+    if gz:
+        tmp = target.with_name(target.name + unique)
+        with open(xml, "rb") as src, gzip.open(tmp, "wb", compresslevel=6) as dst:
+            shutil.copyfileobj(src, dst)
+        os.replace(tmp, target)
+    return target
 
 
 # ---------------------------------------------------------------- EPG ----
@@ -196,11 +234,13 @@ def build_epg(conn: sqlite3.Connection, now: datetime | None = None) -> dict:
                 replaced += 1
 
     real = dummies = 0
+    used_art = False
     with open(tmp, "w", encoding="utf-8") as out:
         out.write('<?xml version="1.0" encoding="UTF-8"?>\n<tv generator-info-name="coaltv">\n')
         for r in rows:
             out.write(f"<channel id={quoteattr(tvg_id(r))}><display-name>{escape(r['name'])}</display-name>")
             logo = art.logo(r["name"], r["group_name"], r["logo"], now=now)
+            used_art = used_art or bool(logo and logo.startswith(artwork.ART_PLACEHOLDER))
             if logo:
                 out.write(f"<icon src={quoteattr(logo)}/>")
             out.write("</channel>\n")
@@ -217,6 +257,7 @@ def build_epg(conn: sqlite3.Connection, now: datetime | None = None) -> dict:
             event = events.get(tid)
             pic = art.for_event(event.title, r["name"], r["group_name"]) if event else None
             icon = f"<icon src={quoteattr(pic['thumb'])}/>" if pic else ""
+            used_art = used_art or bool(pic)
             for start, stop, title, desc in dummy.programmes_for(
                 r["name"], event, settings, window_start, dummy_end, config.DISPLAY_TZ
             ):
@@ -233,6 +274,15 @@ def build_epg(conn: sqlite3.Connection, now: datetime | None = None) -> dict:
     with open(config.OUT_DIR / EPG_FILE, "rb") as src, gzip.open(gz_tmp, "wb", compresslevel=6) as dst:
         shutil.copyfileobj(src, dst)
     os.replace(gz_tmp, config.OUT_DIR / EPG_GZ)
+
+    # Copies with the picture address filled in are made again on request from this build.
+    shutil.rmtree(config.OUT_DIR / VARIANTS, ignore_errors=True)
+    marker = config.OUT_DIR / ART_MARKER
+    if used_art:
+        marker.touch()
+        artwork.prune_cache()
+    else:
+        marker.unlink(missing_ok=True)
 
     with_real = len(keep)
     return {

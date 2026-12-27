@@ -8,6 +8,7 @@ from tests.test_core import cats, env, provider, streams  # noqa: F401  (env is 
 NOW = datetime(2026, 12, 27, 1, 48, tzinfo=timezone.utc)
 GAME = "NFL Game Pass 03: Washington Commanders vs. Minnesota Vikings @ 26 Dec 07:45 PM ET"
 BASE = "http://10.23.26.31:9199"
+SERVED = "http://coaltv.lan:8282/out/TOKEN/art"   # what an app's request fills in
 
 
 def test_split_teams():
@@ -69,11 +70,16 @@ def _icons(tree, channel):
             for p in tree.findall("programme") if p.get("channel") == channel}
 
 
-def test_artwork_in_guide_and_logos(built):
+def test_artwork_in_guide_and_logos(built, env):  # noqa: F811
     build, _ = built
-    tree, m3u = build()
-    thumb = f"{BASE}/nfl/washington-commanders/minnesota-vikings/thumb?fallback=true"
-    logo = f"{BASE}/nfl/washington-commanders/minnesota-vikings/logo?fallback=true"
+    tree, body = build()
+    _, _, output = env
+    # Built files hold a stand-in address; serving fills in CoalTV's own, as the app reached it.
+    assert "coaltv-art.invalid" in body and BASE not in body
+    m3u = output.playlist_text("http://x/epg.xml", SERVED)
+    tree = ET.parse(output.epg_file(SERVED))
+    thumb = f"{SERVED}/nfl/washington-commanders/minnesota-vikings/thumb.png"
+    logo = f"{SERVED}/nfl/washington-commanders/minnesota-vikings/logo.png"
     assert _icons(tree, "p1.3") == {thumb}                       # every block of the game channel
     assert _icons(tree, "p1.4") == {None}                        # no game in the name: nothing
     assert _icons(tree, "p1.9") == {None}                        # no league keyword: nothing
@@ -85,7 +91,7 @@ def test_artwork_in_guide_and_logos(built):
 def test_logo_swap_can_be_off(built):
     build, _ = built
     tree, m3u = build(logos="0")
-    assert "/logo?" not in m3u and _icons(tree, "p1.3") != {None}
+    assert "coaltv-art.invalid" not in m3u and _icons(tree, "p1.3") != {None}
 
 
 def test_nothing_changes_when_off_or_down(built):
@@ -93,8 +99,10 @@ def test_nothing_changes_when_off_or_down(built):
     for url, ok in (("", True), (BASE, False)):
         up["ok"] = ok
         tree, m3u = build(url=url)
-        assert "game-thumbs" not in m3u and BASE not in m3u
+        assert "coaltv-art" not in m3u and BASE not in m3u
         assert all(p.find("icon") is None for p in tree.findall("programme"))
+        from app import config, output
+        assert output.epg_file(SERVED) == config.OUT_DIR / output.EPG_FILE   # served as built
 
 
 def test_xtream_icons(built, env):  # noqa: F811
@@ -103,6 +111,56 @@ def test_xtream_icons(built, env):  # noqa: F811
     db, _, _ = env
     from app import xtream_out
     with db.db() as conn:
-        icons = {s["name"]: s["stream_icon"] for s in xtream_out.live_streams(conn)}
-    assert icons[GAME].endswith("/nfl/washington-commanders/minnesota-vikings/logo?fallback=true")
+        icons = {s["name"]: s["stream_icon"] for s in xtream_out.live_streams(conn, art_base=SERVED)}
+    assert icons[GAME] == f"{SERVED}/nfl/washington-commanders/minnesota-vikings/logo.png"
     assert icons["NFL Game Pass 04"] == "http://prov/logo.png"
+
+
+def test_guide_copies_per_address_and_gzip(built, env):  # noqa: F811
+    import gzip
+    build, _ = built
+    build()
+    _, _, output = env
+    a = output.epg_file("http://192.168.1.5:8282/out/T/art")
+    b = output.epg_file("http://coaltv.tail1234.ts.net:8282/out/T/art", gz=True)
+    assert "http://192.168.1.5:8282/out/T/art/nfl/" in a.read_text()
+    assert b"coaltv.tail1234.ts.net:8282/out/T/art/nfl/" in gzip.decompress(b.read_bytes())
+    assert output.epg_file("http://192.168.1.5:8282/out/T/art") == a          # reused until the next build
+    build()
+    assert not a.exists()                                                     # a new build drops old copies
+
+
+def test_picture_route_fetches_once_and_caches(built, env, monkeypatch):  # noqa: F811
+    import httpx
+    from fastapi.testclient import TestClient
+    build, _ = built
+    build()
+    db, _, _ = env
+    from app import artwork, main
+    png = b"\x89PNG\r\n\x1a\n" + b"fake"
+    calls = []
+
+    def fake_get(url, params=None, **kw):
+        calls.append((url, params))
+        return httpx.Response(200, content=png)
+
+    monkeypatch.setattr(artwork.httpx, "get", fake_get)
+    with db.db() as conn:
+        token = db.get_settings(conn)["output_token"]
+    c = TestClient(main.app)
+    url = f"/out/{token}/art/nfl/washington-commanders/minnesota-vikings/thumb.png"
+    r = c.get(url)
+    assert r.status_code == 200 and r.content == png and r.headers["content-type"] == "image/png"
+    assert calls == [(f"{BASE}/nfl/washington-commanders/minnesota-vikings/thumb", {"fallback": "true"})]
+    assert c.get(url).content == png and len(calls) == 1                     # second time from the copy
+    assert c.get(f"/out/{token}/art/ncaa/football/texas/ohio-state/logo.png").status_code == 200
+    assert calls[-1][0] == f"{BASE}/ncaa/football/texas/ohio-state/logo"
+    assert c.get(f"/out/wrong/art/nfl/a/b/thumb.png").status_code in (401, 403, 404)
+    assert c.get(f"/out/{token}/art/nfl/a/b/raw.png").status_code == 404     # only thumb and logo
+    assert c.get(f"/out/{token}/art/nfl/a/..%2F..%2Fx/thumb.png").status_code == 404
+
+    def down(url, params=None, **kw):
+        raise httpx.ConnectError("down")
+    monkeypatch.setattr(artwork.httpx, "get", down)
+    assert c.get(url).status_code == 200                                      # cached copy still served
+    assert c.get(f"/out/{token}/art/nfl/x/y/thumb.png").status_code == 404    # nothing cached: not found
