@@ -86,6 +86,24 @@ CREATE TABLE IF NOT EXISTS events (
 TZ_WORDS = r"ET|EST|EDT|CT|CST|CDT|MT|MST|MDT|PT|PST|PDT|UK|GMT|UTC|BST|CET|CEST"
 AMPM = r"(?P<ampm>[ap]\.?m\.?)"
 
+DEFAULT_LEAGUES = """\
+NFL = nfl
+NBA = nba
+WNBA = wnba
+NHL = nhl
+MLB = mlb
+MLS = mls
+College Football, NCAAF, NCAA Football, CFB = ncaaf
+College Basketball, NCAAB, NCAAM, NCAA Basketball = ncaam
+NCAAW = ncaaw
+Premier League, EPL = epl
+La Liga, LaLiga = laliga
+Bundesliga = bundesliga
+Serie A = seriea
+Ligue 1 = ligue1
+Champions League, UCL = uefa"""
+
+
 DEFAULT_RULES = [
     (
         "Date as 12/21 + time (7PM, 19:30)",
@@ -128,6 +146,11 @@ DEFAULT_SETTINGS = {
     "dummy_days": "2",
     # Provider guide titles that mean "nothing on". When a channel's guide is only these and its name has an
     # event in it, the event from the name is used instead.
+    # Matchup artwork from a game-thumbs server: its address (blank = off), whether event channels also get
+    # the matchup as their logo, and which words in a channel or group name mean which league.
+    "gamethumbs_url": "",
+    "gamethumbs_logos": "1",
+    "gamethumbs_leagues": DEFAULT_LEAGUES,
     "epg_placeholder_titles": "No Event, No Event Today, No Events, No Event Scheduled, No Program, No Programme, "
                               "No Programming, No Information, No Info, No EPG, To Be Announced, TBA, TBD",
     "epg_past_hours": "12",

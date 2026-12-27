@@ -10,6 +10,8 @@ new event groups through automatically.
   links (live TV only).
 - **Connection warnings.** Set each provider's max connections; the dashboard shows how many are in use right now
   and can send a phone notification (Home Assistant, ntfy or Discord) when one is full.
+- **Matchup artwork.** Point CoalTV at a [game-thumbs](https://github.com/sethwv/game-thumbs) server and games in
+  channel names get matchup pictures in the guide and, optionally, as the channel logo.
 - **Both providers in one link**, each labeled (`A | Sports`, `B | Sports`), with stable channel numbers.
 - **Direct stream links.** Apps play straight from the provider; nothing is proxied or re-streamed.
 - **Dummy guide** for channels without guide data. Reads the event and time out of names like
@@ -78,6 +80,13 @@ starts with ⚠ when a provider is full. Add a *Notification address* in Setting
 phone: a Home Assistant webhook (CoalTV posts JSON with `title` and `message`), an ntfy topic URL, or a Discord
 webhook. You're notified once each time a provider fills up.
 
+**Matchup artwork.** On the Dummy EPG page, enter your game-thumbs address. For a channel whose name has a two-team
+game ("NFL Game Pass 03: Commanders vs. Vikings @ 26 Dec 07:45 PM ET"), CoalTV finds the league from keywords in the
+channel or group name (editable list, e.g. `NFL = nfl`) and links the guide entries to game-thumbs' matchup thumbnail;
+with the logo option on, the channel's logo becomes the matchup logo while the game is in its name. Unknown teams
+show game-thumbs' grey league logo. Channels without a game, or without a league keyword, keep their normal logo,
+and if game-thumbs doesn't answer when the guide is built, nothing changes. The name tester shows the pictures.
+
 **Keep the output links private.** They contain your provider logins (inside the stream URLs). If one leaks,
 use *Generate new links* in Settings.
 
@@ -110,6 +119,7 @@ Code map:
 | `app/sync.py` | Applies a lineup: group rules, anchor logic, stable channel numbers |
 | `app/output.py` | Builds the merged M3U and XMLTV files |
 | `app/xtream_out.py` | Answers as an Xtream Codes server (live TV) |
+| `app/artwork.py` | Matchup pictures from game-thumbs for games in channel names |
 | `app/connections.py` | Checks connections in use per provider and sends warnings |
 | `app/dummy.py` | Reads events out of channel names; makes dummy guide blocks |
 | `app/service.py` | Scheduled refreshes and batched rebuilds |

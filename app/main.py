@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTex
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import config, connections, dummy, output, service, xtream_out
+from . import artwork, config, connections, dummy, output, service, xtream_out
 from .db import db, get_settings, init_db, log_event, set_setting
 from .xtream import XtreamError, norm_base, test_login
 
@@ -358,7 +358,8 @@ async def channel_hidden(request: Request, cid: int):
 # -------------------------------------------------------- dummy EPG ----
 
 DUMMY_SETTINGS = ("dummy_source_tz", "dummy_duration_min", "dummy_fallback_block_min",
-                  "dummy_title_cleanup", "dummy_days", "epg_placeholder_titles")
+                  "dummy_title_cleanup", "dummy_days", "epg_placeholder_titles",
+                  "gamethumbs_url", "gamethumbs_leagues")
 
 
 @app.get("/dummy", response_class=HTMLResponse)
@@ -393,6 +394,7 @@ async def dummy_settings(request: Request):
             if key in form:
                 set_setting(conn, key, str(form.get(key)).strip())
         set_setting(conn, "dummy_fallback", "1" if form.get("dummy_fallback") else "0")
+        set_setting(conn, "gamethumbs_logos", "1" if form.get("gamethumbs_logos") else "0")
     service.request_rebuild()
     return RedirectResponse("/dummy", status_code=303)
 
@@ -453,7 +455,7 @@ async def dummy_rule_move(rid: int, direction: str = Form(...)):
 
 
 @app.get("/api/dummy/test")
-async def dummy_test(name: str, pattern: str | None = None):
+async def dummy_test(name: str, pattern: str | None = None, group: str = ""):
     with db() as conn:
         settings = get_settings(conn)
         if pattern:
@@ -469,8 +471,23 @@ async def dummy_test(name: str, pattern: str | None = None):
         if settings.get("dummy_fallback", "1") == "1":
             fallback = dummy.fallback_title(name, settings.get("dummy_title_cleanup") or "")
         return {"ok": True, "match": False, "fallback": fallback}
-    return {"ok": True, "match": True, "title": ev.title, "when": dummy.fmt_local(ev.start, config.DISPLAY_TZ),
-            "rule": ev.rule}
+    result = {"ok": True, "match": True, "title": ev.title, "when": dummy.fmt_local(ev.start, config.DISPLAY_TZ),
+              "rule": ev.rule}
+    base = (settings.get("gamethumbs_url") or "").strip()
+    if base and not pattern:
+        # What the artwork would be, and why not when there isn't any.
+        art = await asyncio.to_thread(artwork.Artwork, settings, rules)
+        teams = artwork.split_teams(ev.title)
+        league = artwork.find_league(art.leagues, name, group)
+        if not art.on:
+            result["art_note"] = f"game-thumbs at {base} isn't answering, so no artwork right now"
+        elif not teams:
+            result["art_note"] = "No artwork: the title isn't two teams (\"A vs B\", \"A @ B\", \"A at B\")"
+        elif not league:
+            result["art_note"] = "No artwork: no league keyword in the name (the group name is checked too when building)"
+        else:
+            result["art"] = {"league": league, "teams": teams, **artwork.urls(base, league, teams)}
+    return result
 
 
 # ----------------------------------------------------------- settings ----
@@ -602,11 +619,15 @@ async def xtream_api(request: Request):
         return []
     if action in XTREAM_EMPTY_OBJ:
         return {}
+    if action == "get_live_streams":
+        # Off the event loop: matchup logos may need a quick check that game-thumbs is up.
+        def streams():
+            with db() as conn:
+                return xtream_out.live_streams(conn, q.get("category_id"))
+        return await asyncio.to_thread(streams)
     with db() as conn:
         if action == "get_live_categories":
             return xtream_out.live_categories(conn)
-        if action == "get_live_streams":
-            return xtream_out.live_streams(conn, q.get("category_id"))
         if action in ("get_short_epg", "get_simple_data_table"):
             tvg = xtream_out.channel_tvg_id(conn, q.get("stream_id"))
         else:

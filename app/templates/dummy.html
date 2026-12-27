@@ -55,6 +55,16 @@
     <label>Placeholder guide titles <input name="epg_placeholder_titles" value="{{ settings.epg_placeholder_titles }}">
       <span class="hint">Comma-separated. When a channel's guide from the provider is only these (like "No Event Today")
         and its name has an event and time in it, the dummy guide reads the event from the name instead.</span></label>
+    <h3 class="sub">Matchup artwork</h3>
+    <label>game-thumbs address <input name="gamethumbs_url" value="{{ settings.gamethumbs_url }}" placeholder="http://10.0.0.5:3000 (blank = off)" autocomplete="off">
+      <span class="hint">For events with two teams in the name, the guide gets a matchup picture from your
+        <a href="https://github.com/sethwv/game-thumbs" target="_blank" rel="noopener">game-thumbs</a> server.
+        If it isn't answering when the guide is built, everything stays as it was.</span></label>
+    <label class="check"><input type="checkbox" name="gamethumbs_logos" value="1" {{ 'checked' if settings.gamethumbs_logos == '1' }}>
+      Also use the matchup as the channel logo while a game is in the channel name</label>
+    <label>Leagues <textarea name="gamethumbs_leagues" rows="8" class="mono">{{ settings.gamethumbs_leagues }}</textarea>
+      <span class="hint">One per line: words in the channel or group name = game-thumbs league code. The first line that
+        matches wins.</span></label>
     <div><button class="btn primary">Save options</button></div>
   </form>
   <p class="muted small">Times are shown in {{ display_tz }} (set with the TZ environment variable).</p>
@@ -90,6 +100,14 @@ nameInput.addEventListener('input', () => {
     const r = await getJSON('/api/dummy/test?name=' + encodeURIComponent(name));
     if (r && r.match) {
       out.innerHTML = `<b>${esc(r.title)}</b> · starts ${esc(r.when)} <span class="muted">(${esc(r.rule)})</span>`;
+      if (r.art) {
+        out.innerHTML += `<div class="art-preview">
+          <img src="${esc(r.art.thumb)}" alt="matchup thumbnail" loading="lazy">
+          <img src="${esc(r.art.logo)}" alt="matchup logo" loading="lazy" class="logo">
+          <span class="muted">${esc(r.art.league)}: ${esc(r.art.teams[0])} / ${esc(r.art.teams[1])}</span></div>`;
+      } else if (r.art_note) {
+        out.innerHTML += `<div class="muted">${esc(r.art_note)}</div>`;
+      }
       out.className = 'small ok';
     } else {
       out.textContent = r && r.fallback

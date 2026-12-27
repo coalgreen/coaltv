@@ -14,7 +14,7 @@ from bisect import bisect_right
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
-from . import config, output
+from . import artwork, config, output
 from .db import get_settings
 from .xtream import stream_url
 
@@ -85,6 +85,8 @@ def live_categories(conn: sqlite3.Connection) -> list[dict]:
 
 
 def live_streams(conn: sqlite3.Connection, category_id: str | None = None) -> list[dict]:
+    rules = conn.execute("SELECT * FROM dummy_rules ORDER BY position, id").fetchall()
+    art = artwork.Artwork(get_settings(conn), rules)
     out = []
     for r in _rows(conn):
         if category_id and str(r["group_id"]) != str(category_id):
@@ -94,7 +96,7 @@ def live_streams(conn: sqlite3.Connection, category_id: str | None = None) -> li
             "name": r["name"],
             "stream_type": "live",
             "stream_id": r["id"],
-            "stream_icon": r["logo"] or "",
+            "stream_icon": art.logo(r["name"], r["group_name"], r["logo"]) or "",
             "epg_channel_id": output.tvg_id(r),
             "added": _epoch(r["first_seen"]),
             "custom_sid": "",

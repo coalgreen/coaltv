@@ -8,7 +8,7 @@ import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta, timezone
 from xml.sax.saxutils import escape, quoteattr
 
-from . import config, dummy
+from . import artwork, config, dummy
 from .db import get_settings
 from .xtream import stream_url
 
@@ -53,11 +53,14 @@ def build_playlist(conn: sqlite3.Connection) -> int:
     settings = get_settings(conn)
     fmt = settings.get("group_title_format") or "{label} | {group}"
     rows = output_channels(conn)
+    rules = conn.execute("SELECT * FROM dummy_rules ORDER BY position, id").fetchall()
+    art = artwork.Artwork(settings, rules)
     lines = []
     for r in rows:
         gt = group_title(fmt, r["label"], r["group_name"])
+        logo = art.logo(r["name"], r["group_name"], r["logo"])
         lines.append(
-            f'#EXTINF:-1 tvg-id="{tvg_id(r)}" tvg-name="{_attr(r["name"])}" tvg-logo="{_attr(r["logo"])}"'
+            f'#EXTINF:-1 tvg-id="{tvg_id(r)}" tvg-name="{_attr(r["name"])}" tvg-logo="{_attr(logo)}"'
             f' tvg-chno="{r["chno"]}" group-title="{_attr(gt)}",{r["name"]}'
         )
         lines.append(stream_url(r, r["stream_id"]))
@@ -167,6 +170,7 @@ def build_epg(conn: sqlite3.Connection, now: datetime | None = None) -> dict:
     tmp = config.OUT_DIR / (EPG_FILE + ".tmp")
     staged = config.OUT_DIR / (EPG_FILE + ".programmes.tmp")
     placeholders = placeholder_set(settings.get("epg_placeholder_titles", ""))
+    art = artwork.Artwork(settings, rules)
     got: set[str] = set()
     has_real: set[str] = set()
     with open(staged, "w", encoding="utf-8") as stage:
@@ -196,8 +200,9 @@ def build_epg(conn: sqlite3.Connection, now: datetime | None = None) -> dict:
         out.write('<?xml version="1.0" encoding="UTF-8"?>\n<tv generator-info-name="coaltv">\n')
         for r in rows:
             out.write(f"<channel id={quoteattr(tvg_id(r))}><display-name>{escape(r['name'])}</display-name>")
-            if r["logo"]:
-                out.write(f"<icon src={quoteattr(r['logo'])}/>")
+            logo = art.logo(r["name"], r["group_name"], r["logo"], now=now)
+            if logo:
+                out.write(f"<icon src={quoteattr(logo)}/>")
             out.write("</channel>\n")
         with open(staged, encoding="utf-8") as stage:
             for line in stage:
@@ -210,12 +215,14 @@ def build_epg(conn: sqlite3.Connection, now: datetime | None = None) -> dict:
             if tid in keep:
                 continue
             event = events.get(tid)
+            pic = art.for_event(event.title, r["name"], r["group_name"]) if event else None
+            icon = f"<icon src={quoteattr(pic['thumb'])}/>" if pic else ""
             for start, stop, title, desc in dummy.programmes_for(
                 r["name"], event, settings, window_start, dummy_end, config.DISPLAY_TZ
             ):
                 out.write(
                     f"<programme start={quoteattr(_xmltv_time(start))} stop={quoteattr(_xmltv_time(stop))}"
-                    f" channel={quoteattr(tid)}><title>{escape(title)}</title><desc>{escape(desc)}</desc></programme>\n"
+                    f" channel={quoteattr(tid)}><title>{escape(title)}</title><desc>{escape(desc)}</desc>{icon}</programme>\n"
                 )
                 dummies += 1
         out.write("</tv>\n")

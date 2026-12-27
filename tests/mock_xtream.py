@@ -95,3 +95,24 @@ async def hook(request: Request):
 @app.get("/_mock/hook")
 def hooks():
     return HOOKS
+
+
+# A stand-in game-thumbs server: /health and /{league}/{team1}/{team2}/{thumb|logo} return a placeholder PNG.
+@app.get("/health")
+def gt_health():
+    return {"status": "ok"}
+
+
+@app.get("/{league}/{team1}/{team2}/{kind}")
+def gt_image(league: str, team1: str, team2: str, kind: str):
+    import struct
+    import zlib
+    w, h = (160, 120) if kind == "thumb" else (80, 80)
+    row = b"\x00" + bytes((40, 70, 140)) * (w // 2) + bytes((120, 30, 40)) * (w - w // 2)
+    raw = row * h
+
+    def chunk(t, d):
+        return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xFFFFFFFF)
+    png = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+           + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+    return Response(png, media_type="image/png")

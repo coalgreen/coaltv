@@ -19,6 +19,7 @@ code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-
 h2 { margin: 0 0 .3rem; font-size: 1.15rem; }
 h3 { margin: 0; font-size: 1rem; }
 h3.sub { margin-top: 1.2rem; }
+.grid-form h3.sub { grid-column: 1 / -1; margin-bottom: -.2rem; }
 
 .top { display: flex; align-items: center; gap: 1.5rem; padding: .8rem 1.5rem; border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; z-index: 5; }
 .brand { font-weight: 700; color: var(--text); letter-spacing: .02em; }
@@ -161,3 +162,6 @@ ul.plain { margin: .3rem 0; padding-left: 1.2rem; font-size: 14px; }
   .top { flex-wrap: wrap; gap: .5rem; }
   .channels { margin-left: 1rem; }
 }
+.art-preview { display: flex; gap: .6rem; align-items: center; margin-top: .5rem; flex-wrap: wrap; }
+.art-preview img { height: 90px; border-radius: 6px; background: var(--panel-2); border: 1px solid var(--line); }
+.art-preview img.logo { height: 60px; }
