@@ -70,6 +70,26 @@
   <p class="muted small">Times are shown in {{ display_tz }} (set with the TZ environment variable).</p>
 </section>
 
+<section class="card" id="art-cache">
+  <div class="row between">
+    <h2>Matchup picture cache</h2>
+    <span class="muted small">Kept 14 days, then removed automatically</span>
+  </div>
+  <p class="small" id="cache-total">Loading…</p>
+  <table class="cache-table small" id="cache-buckets"></table>
+  <div class="row cache-clear">
+    <select id="cache-mode">
+      <option value="older:168">Clear pictures older than 7 days</option>
+      <option value="older:72">Clear pictures older than 3 days</option>
+      <option value="older:24">Clear pictures older than 1 day</option>
+      <option value="newer:24">Clear pictures saved in the last 24 hours</option>
+      <option value="all">Clear all pictures</option>
+    </select>
+    <button class="btn" id="cache-clear" type="button">Clear</button>
+    <span class="muted small">Cleared pictures are fetched again from game-thumbs when an app next asks for them.</span>
+  </div>
+</section>
+
 <section class="card">
   <h2>Your channels without a guide <span class="muted small">({{ total_no_epg }}{% if total_no_epg > 200 %}, first 200 shown{% endif %})</span></h2>
   {% if not preview %}<p class="muted">Every channel in your playlist has guide data from its provider. 🎉</p>{% endif %}
@@ -89,6 +109,44 @@
 {% endblock %}
 {% block scripts %}
 <script>
+// ---- picture cache
+function fmtBytes(n) {
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 ** 2) return `${(n / 1024).toFixed(0)} KB`;
+  if (n < 1024 ** 3) return `${(n / 1024 ** 2).toFixed(1)} MB`;
+  return `${(n / 1024 ** 3).toFixed(2)} GB`;
+}
+function showCache(s) {
+  const total = document.getElementById('cache-total');
+  const table = document.getElementById('cache-buckets');
+  if (!s) { total.textContent = 'Could not read the cache'; return; }
+  if (!s.count) {
+    total.textContent = 'No pictures cached.';
+    table.innerHTML = '';
+    document.getElementById('cache-clear').disabled = true;
+    return;
+  }
+  document.getElementById('cache-clear').disabled = false;
+  const oldest = new Date(s.oldest * 1000).toLocaleString();
+  total.innerHTML = `<b>${fmtBytes(s.bytes)}</b> in ${s.count} pictures <span class="muted">· oldest saved ${esc(oldest)}</span>`;
+  table.innerHTML = '<tr><th>Saved</th><th>Pictures</th><th>Size</th></tr>' + s.buckets.map(b =>
+    `<tr><td>${esc(b.label)}</td><td>${b.count}</td><td>${fmtBytes(b.bytes)}</td></tr>`).join('');
+}
+async function loadCache() { showCache(await getJSON('/api/art/cache')); }
+document.getElementById('cache-clear').addEventListener('click', async () => {
+  const sel = document.getElementById('cache-mode');
+  const label = sel.options[sel.selectedIndex].text;
+  if (!confirm(label + '?')) return;
+  const r = await api('/api/art/cache/clear', {mode: sel.value});
+  if (r && r.ok) {
+    toast(`Cleared ${r.removed.count} pictures (${fmtBytes(r.removed.bytes)})`);
+    showCache(r.stats);
+  } else {
+    toast((r && r.error) || 'Could not clear', true);
+  }
+});
+loadCache();
+
 const nameInput = document.getElementById('test-name');
 const out = document.getElementById('test-out');
 let timer;

@@ -164,3 +164,34 @@ def test_picture_route_fetches_once_and_caches(built, env, monkeypatch):  # noqa
     monkeypatch.setattr(artwork.httpx, "get", down)
     assert c.get(url).status_code == 200                                      # cached copy still served
     assert c.get(f"/out/{token}/art/nfl/x/y/thumb.png").status_code == 404    # nothing cached: not found
+
+
+def test_cache_stats_and_clearing(env, tmp_path):  # noqa: F811
+    import os
+    import time
+    from fastapi.testclient import TestClient
+    from app import artwork, main
+    d = artwork.cache_dir()
+    d.mkdir(parents=True, exist_ok=True)
+    now = time.time()
+    ages_h = {"a": 2, "b": 30, "c": 100, "d": 200}          # hours since saved
+    for name, h in ages_h.items():
+        f = d / f"{name}.png"
+        f.write_bytes(b"x" * 1000)
+        os.utime(f, (now - h * 3600, now - h * 3600))
+
+    s = artwork.cache_stats(now)
+    assert s["count"] == 4 and s["bytes"] == 4000
+    assert [(b["label"], b["count"]) for b in s["buckets"]] == [
+        ("Today", 1), ("1–3 days", 1), ("3–7 days", 1), ("7–14 days", 1)]
+
+    assert artwork.clear_cache("older:168", now) == {"count": 1, "bytes": 1000}     # d
+    assert artwork.clear_cache("newer:24", now)["count"] == 1                        # a
+    assert sorted(f.name for f in d.glob("*.png")) == ["b.png", "c.png"]
+    assert artwork.clear_cache("older:72", now)["count"] == 1                        # c
+
+    c = TestClient(main.app)
+    assert c.get("/api/art/cache").json()["count"] == 1
+    r = c.post("/api/art/cache/clear", json={"mode": "all"}).json()
+    assert r["ok"] and r["removed"]["count"] == 1 and r["stats"]["count"] == 0
+    assert c.post("/api/art/cache/clear", json={"mode": "rm -rf"}).json()["ok"] is False

@@ -145,6 +145,68 @@ def fetch(base: str, league: str, t1: str, t2: str, kind: str) -> Path | None:
     return path if path.exists() else None   # an old copy beats nothing
 
 
+AGE_BUCKETS = [("Today", 0, 24), ("1–3 days", 24, 72), ("3–7 days", 72, 168), ("7–14 days", 168, None)]
+CLEAR_MODES = {
+    "all": (None, None),
+    "older:24": (24, None),
+    "older:72": (72, None),
+    "older:168": (168, None),
+    "newer:24": (None, 24),
+}
+
+
+def _cached_files() -> list[tuple[Path, float, int]]:
+    if not cache_dir().exists():
+        return []
+    out = []
+    for f in cache_dir().glob("*.png"):
+        try:
+            st = f.stat()
+        except OSError:
+            continue
+        out.append((f, st.st_mtime, st.st_size))
+    return out
+
+
+def cache_stats(now: float | None = None) -> dict:
+    """Size of the picture cache, overall and by when each picture was saved."""
+    now = now or time.time()
+    files = _cached_files()
+    buckets = []
+    for label, lo, hi in AGE_BUCKETS:
+        sel = [(m, s) for _, m, s in files
+               if (now - m) / 3600 >= lo and (hi is None or (now - m) / 3600 < hi)]
+        buckets.append({"label": label, "count": len(sel), "bytes": sum(s for _, s in sel)})
+    return {
+        "count": len(files),
+        "bytes": sum(s for *_, s in files),
+        "oldest": min((m for _, m, _ in files), default=None),
+        "newest": max((m for _, m, _ in files), default=None),
+        "buckets": buckets,
+        "keep_days": CACHE_DAYS,
+    }
+
+
+def clear_cache(mode: str, now: float | None = None) -> dict:
+    """Deletes cached pictures: all, those saved more than N hours ago, or those saved in the last N hours."""
+    if mode not in CLEAR_MODES:
+        raise ValueError(mode)
+    older, newer = CLEAR_MODES[mode]
+    now = now or time.time()
+    count = size = 0
+    for f, mtime, fsize in _cached_files():
+        age_h = (now - mtime) / 3600
+        if (older is not None and age_h < older) or (newer is not None and age_h >= newer):
+            continue
+        try:
+            f.unlink()
+            count += 1
+            size += fsize
+        except OSError:
+            pass
+    return {"count": count, "bytes": size}
+
+
 def prune_cache() -> None:
     cutoff = time.time() - CACHE_DAYS * 86400
     for f in cache_dir().glob("*") if cache_dir().exists() else []:

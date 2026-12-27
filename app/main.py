@@ -568,6 +568,22 @@ async def out_epg_gz(request: Request, token: str):
     return FileResponse(path, media_type="application/gzip")
 
 
+@app.get("/api/art/cache")
+async def art_cache_stats():
+    return await asyncio.to_thread(artwork.cache_stats)
+
+
+@app.post("/api/art/cache/clear")
+async def art_cache_clear(request: Request):
+    mode = (await request.json()).get("mode", "")
+    if mode not in artwork.CLEAR_MODES:
+        return {"ok": False, "error": "Unknown option"}
+    removed = await asyncio.to_thread(artwork.clear_cache, mode)
+    with db() as conn:
+        log_event(conn, "settings", f"Cleared {removed['count']} cached matchup pictures")
+    return {"ok": True, "removed": removed, "stats": await asyncio.to_thread(artwork.cache_stats)}
+
+
 @app.get("/out/{token}/art/{rest:path}")
 async def out_art(token: str, rest: str):
     """Matchup pictures: fetched from game-thumbs once, then served from CoalTV's copy."""
