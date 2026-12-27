@@ -49,6 +49,8 @@
     <label>Title cleanup (regex) <input name="dummy_title_cleanup" value="{{ settings.dummy_title_cleanup }}" class="mono">
       <span class="hint">Removed from the start of titles, e.g. "PPV 01: ".</span></label>
     <label>Days of dummy guide <input name="dummy_days" type="number" min="1" max="7" value="{{ settings.dummy_days }}"></label>
+    <label>Show "Ended" for (hours) <input name="dummy_ended_hours" type="number" min="0.5" step="0.5" value="{{ settings.dummy_ended_hours }}">
+      <span class="hint">After that the guide shows the channel's plain name (like "NFL Game Pass 01") until its next game is in the name.</span></label>
     <label class="check"><input type="checkbox" name="dummy_fallback" value="1" {{ 'checked' if settings.dummy_fallback == '1' }}>
       Channels with no time in the name get all-day blocks titled with the channel name (without "US: "-style prefixes)</label>
     <label>Block length (minutes) <input name="dummy_fallback_block_min" type="number" min="15" value="{{ settings.dummy_fallback_block_min }}"></label>

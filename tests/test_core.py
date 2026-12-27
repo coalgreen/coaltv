@@ -1,6 +1,6 @@
 import importlib
 import xml.etree.ElementTree as ET
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -110,6 +110,7 @@ def test_channel_numbers_are_stable(env):
 def test_outputs(env, tmp_path):
     db, sync, output = env
     now = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0)
+    soon = now + timedelta(days=1)
     fmt = "%Y%m%d%H%M%S +0000"
     (tmp_path / "epg").mkdir(exist_ok=True)
     (tmp_path / "epg" / "1.xml").write_text(
@@ -120,7 +121,7 @@ def test_outputs(env, tmp_path):
     )
     with db.db() as conn:
         sync.apply_lineup(conn, provider(conn), cats("PPV", "Sports", "Junk"), streams([
-            (10, 1, "PPV 01: UFC 300 12/21 7PM ET", ""),
+            (10, 1, f"PPV 01: UFC 300 {soon.month}/{soon.day} 7PM ET", ""),
             (20, 2, 'ESPN "HD"', "ESPN.us"),
             (30, 3, "Junk TV", ""),
         ]))

@@ -86,6 +86,22 @@ def _combine(before: str, after: str) -> str:
     return f"{before} ({after})"
 
 
+def base_name(channel_name: str, cleanup: str = "") -> str:
+    """The channel's own name without the event: "NFL Game Pass 01: Bengals vs. Colts @ 26 Dec 4:30 PM ET"
+    -> "NFL Game Pass 01" (the part the title cleanup would remove), else "No event scheduled"."""
+    name = strip_country(channel_name or "")
+    if cleanup:
+        try:
+            m = re.match(cleanup, name, flags=re.IGNORECASE)
+        except re.error:
+            m = None
+        if m and m.end():
+            base = name[:m.end()].strip(STRIP_CHARS).strip()
+            if base:
+                return base
+    return "No event scheduled"
+
+
 def fallback_title(channel_name: str, cleanup: str = "") -> str:
     """Guide title for a channel with no guide data and no time in its name: the name without
     country prefixes like "US: " (and whatever the title cleanup removes)."""
@@ -194,7 +210,18 @@ def programmes_for(channel_name: str, event: Event | None, settings: dict, windo
         if start < window_end and end > window_start:
             out.append((max(start, window_start), min(end, window_end), event.title, f"{channel_name} - {when}"))
         if end < window_end:
-            out.append((max(end, window_start), window_end, f"Ended: {event.title}", f"Started {when}"))
+            # "Ended" only for a while: event channels get reused for the next game, and an app that hasn't
+            # re-downloaded the guide shouldn't keep showing yesterday's game all day.
+            ended_for = timedelta(hours=max(0.5, float(settings.get("dummy_ended_hours") or 3)))
+            ended_until = min(end + ended_for, window_end)
+            if ended_until > window_start:
+                out.append((max(end, window_start), ended_until, f"Ended: {event.title}", f"Started {when}"))
+            block = timedelta(minutes=max(15, int(settings.get("dummy_fallback_block_min") or 120)))
+            filler = base_name(channel_name, settings.get("dummy_title_cleanup") or "")
+            cursor = max(ended_until, window_start)
+            while cursor < window_end:
+                out.append((cursor, min(cursor + block, window_end), filler, "Nothing listed for this channel yet"))
+                cursor += block
         return out
 
     if settings.get("dummy_fallback", "1") != "1":
