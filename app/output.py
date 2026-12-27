@@ -147,7 +147,8 @@ def _norm_title(title: str) -> str:
 
 
 def _copy_programmes(path, wanted: dict[str, list[str]], out, window_start, window_end, got: set[str],
-                     placeholders: set[str] = frozenset(), real: set[str] | None = None) -> int:
+                     placeholders: set[str] = frozenset(), real: set[str] | None = None,
+                     spans: dict[str, list] | None = None) -> int:
     """Streams one provider's XMLTV, writing matching programmes re-pointed at our channel ids.
 
     Each line written is "<our channel id>\t<programme xml>". Channels get added to `got`, and to `real`
@@ -179,6 +180,9 @@ def _copy_programmes(path, wanted: dict[str, list[str]], out, window_start, wind
                                 got.add(tid)
                                 if is_real and real is not None:
                                     real.add(tid)
+                                if spans is not None:
+                                    span = spans.setdefault(tid, [start, stop])
+                                    span[0], span[1] = min(span[0], start), max(span[1], stop)
                                 count += 1
                     root.clear()
                 elif elem.tag == "channel":
@@ -211,10 +215,11 @@ def build_epg(conn: sqlite3.Connection, now: datetime | None = None) -> dict:
     art = artwork.Artwork(settings, rules)
     got: set[str] = set()
     has_real: set[str] = set()
+    spans: dict[str, list] = {}       # first start / last stop of each channel's provider guide
     with open(staged, "w", encoding="utf-8") as stage:
         for pid, mapping in wanted.items():
             _copy_programmes(config.EPG_DIR / f"{pid}.xml", mapping, stage, window_start, window_end, got,
-                             placeholders, has_real)
+                             placeholders, has_real, spans)
 
     # Which channels keep the provider's guide: any with a real title, and placeholder-only ones
     # ("No Event Today") whose name has no event to show instead.
@@ -223,17 +228,17 @@ def build_epg(conn: sqlite3.Connection, now: datetime | None = None) -> dict:
     replaced = 0
     for r in rows:
         tid = tvg_id(r)
+        events[tid] = dummy.parse_event(r["name"], rules, settings, now)
         if tid in has_real:
             keep.add(tid)
             continue
-        events[tid] = dummy.parse_event(r["name"], rules, settings, now)
         if tid in got:
             if events[tid] is None:
                 keep.add(tid)
             else:
                 replaced += 1
 
-    real = dummies = 0
+    real = dummies = gap_filled = 0
     used_art = False
     with open(tmp, "w", encoding="utf-8") as out:
         out.write('<?xml version="1.0" encoding="UTF-8"?>\n<tv generator-info-name="coaltv">\n')
@@ -250,22 +255,39 @@ def build_epg(conn: sqlite3.Connection, now: datetime | None = None) -> dict:
                 if tid in keep:
                     out.write(xml)
                     real += 1
+        min_gap = timedelta(minutes=15)
         for r in rows:
             tid = tvg_id(r)
             if tid in keep:
+                # The provider's guide often covers only part of the window (it stops after tonight, or
+                # starts tomorrow): fill before and after it so the channel never shows "no guide data".
+                first, last = spans.get(tid, (window_start, dummy_end))
+                gaps = [(window_start, first)] if first - now > min_gap else []   # nothing on right now
+                if dummy_end - last > min_gap:
+                    gaps.append((last, dummy_end))
+            else:
+                gaps = [(window_start, dummy_end)]
+            if not gaps:
                 continue
             event = events.get(tid)
             pic = art.for_event(event.title, r["name"], r["group_name"]) if event else None
             icon = f"<icon src={quoteattr(pic['thumb'])}/>" if pic else ""
             used_art = used_art or bool(pic)
-            for start, stop, title, desc in dummy.programmes_for(
-                r["name"], event, settings, window_start, dummy_end, config.DISPLAY_TZ
-            ):
-                out.write(
-                    f"<programme start={quoteattr(_xmltv_time(start))} stop={quoteattr(_xmltv_time(stop))}"
-                    f" channel={quoteattr(tid)}><title>{escape(title)}</title><desc>{escape(desc)}</desc>{icon}</programme>\n"
-                )
-                dummies += 1
+            blocks = dummy.programmes_for(r["name"], event, settings, window_start, dummy_end, config.DISPLAY_TZ)
+            filled = 0
+            for start, stop, title, desc in blocks:
+                for gap_start, gap_end in gaps:
+                    s, e = max(start, gap_start), min(stop, gap_end)
+                    if e - s < timedelta(minutes=5):
+                        continue
+                    out.write(
+                        f"<programme start={quoteattr(_xmltv_time(s))} stop={quoteattr(_xmltv_time(e))}"
+                        f" channel={quoteattr(tid)}><title>{escape(title)}</title><desc>{escape(desc)}</desc>{icon}</programme>\n"
+                    )
+                    dummies += 1
+                    filled += 1
+            if tid in keep and filled:
+                gap_filled += 1
         out.write("</tv>\n")
     os.replace(tmp, config.OUT_DIR / EPG_FILE)
     staged.unlink(missing_ok=True)
@@ -290,6 +312,7 @@ def build_epg(conn: sqlite3.Connection, now: datetime | None = None) -> dict:
         "with_guide": with_real,
         "dummy_channels": len(rows) - with_real,
         "placeholder_replaced": replaced,
+        "gaps_filled": gap_filled,
         "programmes": real,
         "dummy_programmes": dummies,
     }

@@ -57,14 +57,18 @@ def _zone(name: str | None, fallback: str) -> ZoneInfo:
         return ZoneInfo("UTC")
 
 
+_LEADING_TAGS = re.compile(r"^(?:\s*[\[(][^\])]{1,12}[\])])+\s*")   # "[4K] ", "(FHD) ", "[ENG][HD] "
+
+
 def _clean_title(raw: str, cleanup: str) -> str:
     title = (raw or "").strip(STRIP_CHARS).strip()
     if cleanup:
         try:
-            title = re.sub(cleanup, "", title, flags=re.IGNORECASE).strip(STRIP_CHARS).strip()
+            title = re.sub(cleanup, "", title, flags=re.IGNORECASE)
         except re.error:
             pass
-    return title
+    cleaned = _LEADING_TAGS.sub("", title.strip()).strip(STRIP_CHARS).strip()
+    return cleaned or title.strip(STRIP_CHARS).strip()
 
 
 def _after_time(rest: str, cleanup: str) -> str:

@@ -38,9 +38,11 @@ def test_placeholder_guide_replaced_when_name_has_event(env, tmp_path):  # noqa:
     game = _titles(tmp_path, "p1.3")
     assert "Washington Commanders vs. Minnesota Vikings" in game and "No Event Today" not in game
     assert any(t.startswith("Upcoming:") for t in game)
-    assert _titles(tmp_path, "p1.7") == ["NO EVENT", "NO EVENT"]
-    assert _titles(tmp_path, "p1.20") == ["SportsCenter", "No Event"]
-    assert stats["placeholder_replaced"] == 1 and stats["with_guide"] == 2
+    gp7 = _titles(tmp_path, "p1.7")
+    assert gp7[:2] == ["NO EVENT", "NO EVENT"] and set(gp7[2:]) == {"NFL Game Pass 07"}   # filled after it ends
+    espn = _titles(tmp_path, "p1.20")
+    assert espn[:2] == ["SportsCenter", "No Event"] and set(espn[2:]) == {"ESPN"}
+    assert stats["placeholder_replaced"] == 1 and stats["with_guide"] == 2 and stats["gaps_filled"] == 2
     assert not (tmp_path / "out" / "epg.xml.programmes.tmp").exists()
 
 
@@ -50,7 +52,8 @@ def test_placeholder_list_is_a_setting(env, tmp_path):  # noqa: F811
     with db.db() as conn:
         sync.apply_lineup(conn, provider(conn), cats("NFL Game Pass"), streams([(3, 1, GAME, "gp3")]))
         output.build_epg(conn, now=NOW)
-        assert _titles(tmp_path, "p1.3") == ["Nothing Scheduled"]
+        titles = _titles(tmp_path, "p1.3")
+        assert titles[0] == "Nothing Scheduled" and "Washington Commanders vs. Minnesota Vikings" not in titles[:1]
         conn.execute("UPDATE settings SET value='Nothing Scheduled' WHERE key='epg_placeholder_titles'")
         output.build_epg(conn, now=NOW)
     assert "Washington Commanders vs. Minnesota Vikings" in _titles(tmp_path, "p1.3")
@@ -87,3 +90,41 @@ def test_existing_install_gets_new_rule_once(env, tmp_path):  # noqa: F811
     db.init_db()
     with db.db() as conn:
         assert not conn.execute("SELECT 1 FROM dummy_rules WHERE name='Date as 26 Dec + time'").fetchone()
+
+
+def test_partial_provider_guide_is_filled(env, tmp_path):  # noqa: F811
+    """RedZone: the provider's guide stopped last night, the name has today's time."""
+    db, sync, output = env
+    _guide(tmp_path, [("rz", -10, -6, "NFL RedZone Pregame"), ("gp12", -10, -6, "NO EVENT"),
+                      ("late", 5, 9, "Tomorrow Show")])
+    redzone = "NFL Game Pass 01: NFL RedZone @ Dec 27 01:00 PM ET"
+    with db.db() as conn:
+        sync.apply_lineup(conn, provider(conn), cats("NFL Game Pass"), streams([
+            (1, 1, redzone, "rz"), (12, 1, "NFL Game Pass 12: NO EVENT", "gp12"), (40, 1, "Late Starter", "late")]))
+        output.build_epg(conn, now=NOW)
+    tree = ET.parse(tmp_path / "out" / "epg.xml")
+
+    def at(channel, when):
+        for p in tree.findall("programme"):
+            if p.get("channel") == channel:
+                s = datetime.strptime(p.get("start"), "%Y%m%d%H%M%S %z")
+                e = datetime.strptime(p.get("stop"), "%Y%m%d%H%M%S %z")
+                if s <= when < e:
+                    return p.findtext("title")
+    assert at("p1.1", NOW - timedelta(hours=8)) == "NFL RedZone Pregame"           # provider's own, kept
+    assert at("p1.1", NOW + timedelta(hours=1)) == "Upcoming: NFL RedZone"           # filled from the name
+    assert at("p1.12", NOW + timedelta(hours=1)) == "NO EVENT"                       # name-only filler
+    assert at("p1.40", NOW + timedelta(hours=1)) == "Late Starter"                   # nothing on now: filled
+    assert at("p1.40", NOW + timedelta(hours=6)) == "Tomorrow Show"
+    for ch in ("p1.1", "p1.12", "p1.40"):                                            # no overlaps
+        spans = sorted((p.get("start"), p.get("stop")) for p in tree.findall("programme") if p.get("channel") == ch)
+        assert all(a[1] <= b[0] for a, b in zip(spans, spans[1:])), ch
+
+
+def test_bracket_tags_dropped_from_titles(env):  # noqa: F811
+    from app.db import DEFAULT_RULES, DEFAULT_SETTINGS
+    from app.dummy import parse_event
+    rules = [{"id": i, "name": n, "pattern": p, "enabled": 1} for i, (n, p) in enumerate(DEFAULT_RULES)]
+    ev = parse_event("NFL Game Pass 11: [4K] Jacksonville Jaguars vs Dallas Cowboys @ Dec 27 04:25 PM ET",
+                     rules, DEFAULT_SETTINGS, NOW)
+    assert ev.title == "Jacksonville Jaguars vs Dallas Cowboys"

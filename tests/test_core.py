@@ -139,7 +139,9 @@ def test_outputs(env, tmp_path):
     tree = ET.parse(tmp_path / "out" / "epg.xml")
     progs = tree.findall("programme")
     espn = [p for p in progs if p.get("channel") == "p1.20"]
-    assert len(espn) == 1 and espn[0].findtext("title") == "SC & more"
+    assert espn[0].findtext("title") == "SC & more"
+    # The provider's guide ends there; the rest is filled with the channel's name.
+    assert len(espn) > 1 and {p.findtext("title") for p in espn[1:]} == {"ESPN 'HD'".replace("'", '"')}
     ppv_titles = {p.findtext("title") for p in progs if p.get("channel") == "p1.10"}
     assert any("UFC 300" in t for t in ppv_titles)
     assert stats["with_guide"] == 1 and stats["dummy_channels"] == 1

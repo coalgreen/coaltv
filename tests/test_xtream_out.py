@@ -89,7 +89,7 @@ def test_short_epg(client):
     q = {"username": "tv", "password": token, "stream_id": live[1]["stream_id"]}
     short = c.get("/player_api.php", params={**q, "action": "get_short_epg"}).json()["epg_listings"]
     titles = [base64.b64decode(p["title"]).decode() for p in short]
-    assert titles == ["On now", "Next up"]
+    assert titles[:2] == ["On now", "Next up"]      # then the filler after the provider's guide ends
     assert short[0]["now_playing"] == 1 and base64.b64decode(short[0]["description"]).decode() == "Live"
     one = c.get("/player_api.php", params={**q, "action": "get_short_epg", "limit": 1}).json()["epg_listings"]
     assert len(one) == 1
