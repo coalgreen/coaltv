@@ -20,7 +20,8 @@
   <div class="link-row"><label>Password</label><input readonly value="{{ urls.xtream.password }}"><button class="btn" data-copy="{{ urls.xtream.password }}">Copy</button></div>
   {% if build %}
   <p class="muted small">Last built {{ build.built_at|ago }}: {{ build.playlist_channels }} channels,
-    {{ build.with_guide }} with real guide data, {{ build.dummy_channels }} using the dummy guide.</p>
+    {{ build.with_guide }} with real guide data, {{ build.dummy_channels }} using the dummy guide{% if build.placeholder_replaced %}
+    ({{ build.placeholder_replaced }} where the provider's guide only said "No Event"){% endif %}.</p>
   {% endif %}
 </section>
 

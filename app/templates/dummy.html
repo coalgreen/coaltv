@@ -52,6 +52,9 @@
     <label class="check"><input type="checkbox" name="dummy_fallback" value="1" {{ 'checked' if settings.dummy_fallback == '1' }}>
       Channels with no time in the name get all-day blocks titled with the channel name (without "US: "-style prefixes)</label>
     <label>Block length (minutes) <input name="dummy_fallback_block_min" type="number" min="15" value="{{ settings.dummy_fallback_block_min }}"></label>
+    <label>Placeholder guide titles <input name="epg_placeholder_titles" value="{{ settings.epg_placeholder_titles }}">
+      <span class="hint">Comma-separated. When a channel's guide from the provider is only these (like "No Event Today")
+        and its name has an event and time in it, the dummy guide reads the event from the name instead.</span></label>
     <div><button class="btn primary">Save options</button></div>
   </form>
   <p class="muted small">Times are shown in {{ display_tz }} (set with the TZ environment variable).</p>

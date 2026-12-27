@@ -99,6 +99,12 @@ DEFAULT_RULES = [
         r"(?:,?\s*(?P<year>\d{4}))?[\s\-|@,]*(?P<hour>\d{1,2})(?::(?P<minute>\d{2}))?\s*" + AMPM + r"?\s*(?P<tz>" + TZ_WORDS + r")?\b",
     ),
     (
+        "Date as 26 Dec + time",
+        r"(?P<title>.*?)[\s\-|:@(\[]*(?:(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?,?\s+)?\b(?P<day>\d{1,2})(?:st|nd|rd|th)?\s+"
+        r"(?P<monthname>jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?(?:,?\s*(?P<year>\d{4}))?"
+        r"[\s\-|@,]*(?P<hour>\d{1,2})(?::(?P<minute>\d{2}))?\s*" + AMPM + r"?\s*(?P<tz>" + TZ_WORDS + r")?\b",
+    ),
+    (
         "ISO date 2026-12-21 19:30",
         r"(?P<title>.*?)[\s\-|:@(\[]*(?P<year>\d{4})-(?P<month>\d{2})-(?P<day>\d{2})[ T](?P<hour>\d{2}):(?P<minute>\d{2})"
         r"\s*(?P<tz>" + TZ_WORDS + r")?\b",
@@ -120,6 +126,10 @@ DEFAULT_SETTINGS = {
     # Strips channel-number prefixes like "PPV 01: ", "NFL 05 | ", "EVENT 3 - ".
     "dummy_title_cleanup": r"^\s*(?:[A-Za-z][A-Za-z+ ]{1,20}?\s*\d{1,3}|LIVE|EVENT|PPV)\s*[:|\-]\s*",
     "dummy_days": "2",
+    # Provider guide titles that mean "nothing on". When a channel's guide is only these and its name has an
+    # event in it, the event from the name is used instead.
+    "epg_placeholder_titles": "No Event, No Event Today, No Events, No Event Scheduled, No Program, No Programme, "
+                              "No Programming, No Information, No Info, No EPG, To Be Announced, TBA, TBD",
     "epg_past_hours": "12",
     "epg_future_days": "7",
     # Connection watch: how often to ask providers how many connections are in use (0 = off),
@@ -175,6 +185,34 @@ def init_db() -> None:
                     "INSERT INTO dummy_rules(name, pattern, enabled, position) VALUES (?, ?, 1, ?)",
                     (name, pattern, pos),
                 )
+            conn.execute("INSERT OR REPLACE INTO settings(key, value) VALUES ('rules_version', ?)",
+                         (str(RULES_VERSION),))
+        _add_new_rules(conn)
+
+
+# Built-in rules added after the first release: (version, rule name, the rule it goes above).
+RULES_VERSION = 2
+NEW_RULES = [(2, "Date as 26 Dec + time", "Time only with AM/PM (today)")]
+
+
+def _add_new_rules(conn: sqlite3.Connection) -> None:
+    """Adds built-in rules that came out after this database was set up, once each, so a rule you
+    deleted doesn't come back."""
+    row = conn.execute("SELECT value FROM settings WHERE key='rules_version'").fetchone()
+    have = int(row["value"]) if row else 1
+    patterns = dict(DEFAULT_RULES)
+    for version, name, above in NEW_RULES:
+        if version <= have or conn.execute("SELECT 1 FROM dummy_rules WHERE name=?", (name,)).fetchone():
+            continue
+        anchor = conn.execute("SELECT position FROM dummy_rules WHERE name=?", (above,)).fetchone()
+        if anchor:
+            pos = anchor["position"]
+            conn.execute("UPDATE dummy_rules SET position = position + 1 WHERE position >= ?", (pos,))
+        else:
+            pos = conn.execute("SELECT COALESCE(MAX(position), -1) + 1 FROM dummy_rules").fetchone()[0]
+        conn.execute("INSERT INTO dummy_rules(name, pattern, enabled, position) VALUES (?, ?, 1, ?)",
+                     (name, patterns[name], pos))
+    conn.execute("INSERT OR REPLACE INTO settings(key, value) VALUES ('rules_version', ?)", (str(RULES_VERSION),))
 
 
 def _migrate(conn: sqlite3.Connection) -> None:

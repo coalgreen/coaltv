@@ -1,6 +1,7 @@
 """Building the merged playlist (M3U) and guide (XMLTV) files."""
 import gzip
 import os
+import re
 import shutil
 import sqlite3
 import xml.etree.ElementTree as ET
@@ -96,8 +97,21 @@ def _open_maybe_gzip(path):
     return gzip.open(path, "rb") if magic == b"\x1f\x8b" else open(path, "rb")
 
 
-def _copy_programmes(path, wanted: dict[str, list[str]], out, window_start, window_end, got: set[str]) -> int:
-    """Streams one provider's XMLTV, writing matching programmes re-pointed at our channel ids."""
+def placeholder_set(text: str) -> set[str]:
+    return {_norm_title(t) for t in (text or "").split(",") if t.strip()}
+
+
+def _norm_title(title: str) -> str:
+    return re.sub(r"[^a-z0-9]+", " ", (title or "").lower()).strip()
+
+
+def _copy_programmes(path, wanted: dict[str, list[str]], out, window_start, window_end, got: set[str],
+                     placeholders: set[str] = frozenset(), real: set[str] | None = None) -> int:
+    """Streams one provider's XMLTV, writing matching programmes re-pointed at our channel ids.
+
+    Each line written is "<our channel id>\t<programme xml>". Channels get added to `got`, and to `real`
+    when at least one programme has a title that isn't a placeholder like "No Event".
+    """
     if not wanted or not path.exists():
         return 0
     lowered = {k.lower(): v for k, v in wanted.items()}
@@ -116,10 +130,14 @@ def _copy_programmes(path, wanted: dict[str, list[str]], out, window_start, wind
                         start = _parse_xmltv_time(elem.get("start"))
                         stop = _parse_xmltv_time(elem.get("stop")) or start
                         if start and stop and stop >= window_start and start <= window_end:
+                            is_real = _norm_title(elem.findtext("title") or "") not in placeholders
                             for tid in targets:
                                 elem.set("channel", tid)
-                                out.write(ET.tostring(elem, encoding="unicode").strip() + "\n")
+                                xml = ET.tostring(elem, encoding="unicode").strip().replace("\n", " ")
+                                out.write(f"{tid}\t{xml}\n")
                                 got.add(tid)
+                                if is_real and real is not None:
+                                    real.add(tid)
                                 count += 1
                     root.clear()
                 elif elem.tag == "channel":
@@ -147,7 +165,32 @@ def build_epg(conn: sqlite3.Connection, now: datetime | None = None) -> dict:
             wanted.setdefault(r["provider_id"], {}).setdefault(r["epg_channel_id"], []).append(tvg_id(r))
 
     tmp = config.OUT_DIR / (EPG_FILE + ".tmp")
+    staged = config.OUT_DIR / (EPG_FILE + ".programmes.tmp")
+    placeholders = placeholder_set(settings.get("epg_placeholder_titles", ""))
     got: set[str] = set()
+    has_real: set[str] = set()
+    with open(staged, "w", encoding="utf-8") as stage:
+        for pid, mapping in wanted.items():
+            _copy_programmes(config.EPG_DIR / f"{pid}.xml", mapping, stage, window_start, window_end, got,
+                             placeholders, has_real)
+
+    # Which channels keep the provider's guide: any with a real title, and placeholder-only ones
+    # ("No Event Today") whose name has no event to show instead.
+    events: dict[str, dummy.Event | None] = {}
+    keep: set[str] = set()
+    replaced = 0
+    for r in rows:
+        tid = tvg_id(r)
+        if tid in has_real:
+            keep.add(tid)
+            continue
+        events[tid] = dummy.parse_event(r["name"], rules, settings, now)
+        if tid in got:
+            if events[tid] is None:
+                keep.add(tid)
+            else:
+                replaced += 1
+
     real = dummies = 0
     with open(tmp, "w", encoding="utf-8") as out:
         out.write('<?xml version="1.0" encoding="UTF-8"?>\n<tv generator-info-name="coaltv">\n')
@@ -156,13 +199,17 @@ def build_epg(conn: sqlite3.Connection, now: datetime | None = None) -> dict:
             if r["logo"]:
                 out.write(f"<icon src={quoteattr(r['logo'])}/>")
             out.write("</channel>\n")
-        for pid, mapping in wanted.items():
-            real += _copy_programmes(config.EPG_DIR / f"{pid}.xml", mapping, out, window_start, window_end, got)
+        with open(staged, encoding="utf-8") as stage:
+            for line in stage:
+                tid, _, xml = line.partition("\t")
+                if tid in keep:
+                    out.write(xml)
+                    real += 1
         for r in rows:
             tid = tvg_id(r)
-            if tid in got:
+            if tid in keep:
                 continue
-            event = dummy.parse_event(r["name"], rules, settings, now)
+            event = events.get(tid)
             for start, stop, title, desc in dummy.programmes_for(
                 r["name"], event, settings, window_start, dummy_end, config.DISPLAY_TZ
             ):
@@ -173,17 +220,19 @@ def build_epg(conn: sqlite3.Connection, now: datetime | None = None) -> dict:
                 dummies += 1
         out.write("</tv>\n")
     os.replace(tmp, config.OUT_DIR / EPG_FILE)
+    staged.unlink(missing_ok=True)
 
     gz_tmp = config.OUT_DIR / (EPG_GZ + ".tmp")
     with open(config.OUT_DIR / EPG_FILE, "rb") as src, gzip.open(gz_tmp, "wb", compresslevel=6) as dst:
         shutil.copyfileobj(src, dst)
     os.replace(gz_tmp, config.OUT_DIR / EPG_GZ)
 
-    with_real = len(got)
+    with_real = len(keep)
     return {
         "channels": len(rows),
         "with_guide": with_real,
         "dummy_channels": len(rows) - with_real,
+        "placeholder_replaced": replaced,
         "programmes": real,
         "dummy_programmes": dummies,
     }

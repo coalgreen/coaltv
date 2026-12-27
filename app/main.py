@@ -358,7 +358,7 @@ async def channel_hidden(request: Request, cid: int):
 # -------------------------------------------------------- dummy EPG ----
 
 DUMMY_SETTINGS = ("dummy_source_tz", "dummy_duration_min", "dummy_fallback_block_min",
-                  "dummy_title_cleanup", "dummy_days")
+                  "dummy_title_cleanup", "dummy_days", "epg_placeholder_titles")
 
 
 @app.get("/dummy", response_class=HTMLResponse)
