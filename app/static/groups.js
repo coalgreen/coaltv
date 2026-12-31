@@ -190,6 +190,7 @@
           <label class="check small"><input type="checkbox" class="ch-toggle" data-id="${c.id}" ${c.hidden ? '' : 'checked'}>
             <span class="chno">${c.chno ?? ''}</span> ${esc(c.name)}</label>
           ${c.epg_channel_id ? '<span class="tag subtle">guide</span>' : '<span class="tag subtle dim">dummy guide</span>'}
+          <a class="small" href="/guide-check?ch=${c.id}" title="Compare the provider's guide with what CoalTV sends">check guide</a>
         </li>`).join('');
     }
   });

@@ -96,6 +96,12 @@ so they only need to reach CoalTV, and pages opened over https don't block them;
 game-thumbs once and keeps a copy in `data/art` for two weeks. Channels without a game, or without a league keyword, keep their normal logo,
 and if game-thumbs doesn't answer when the guide is built, nothing changes. The name tester shows the pictures.
 
+**Guide check.** The Guide check page (also a "check guide" link on each channel in a group's channel list) shows,
+for one channel, the provider's guide next to exactly what CoalTV sends, from 6 hours ago to 24 hours ahead. Each
+CoalTV entry is marked as coming from the provider or made by CoalTV; provider entries with blank titles, no end
+time or placeholder titles are flagged; and a one-line verdict says which rule decided. Game channels also show
+the game read from the name and its ESPN match.
+
 **Keep the output links private.** They contain your provider logins (inside the stream URLs). If one leaks,
 use *Generate new links* in Settings.
 
@@ -128,6 +134,7 @@ Code map:
 | `app/sync.py` | Applies a lineup: group rules, anchor logic, stable channel numbers |
 | `app/output.py` | Builds the merged M3U and XMLTV files |
 | `app/xtream_out.py` | Answers as an Xtream Codes server (live TV) |
+| `app/guidecheck.py` | The Guide check page: provider's guide vs what CoalTV sends |
 | `app/schedule.py` | Real start times and live status from ESPN's scoreboard |
 | `app/artwork.py` | Matchup pictures from game-thumbs for games in channel names |
 | `app/connections.py` | Checks connections in use per provider and sends warnings |

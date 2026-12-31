@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTex
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import artwork, config, connections, dummy, output, schedule, service, xtream_out
+from . import artwork, config, connections, dummy, guidecheck, output, schedule, service, xtream_out
 from .db import db, get_settings, init_db, log_event, set_setting
 from .xtream import XtreamError, norm_base, test_login
 
@@ -348,6 +348,28 @@ async def group_channels(gid: int):
             (g["provider_id"], g["category_id"]),
         ).fetchall()
     return [dict(r) for r in rows]
+
+
+@app.get("/guide-check", response_class=HTMLResponse)
+async def guide_check_page(request: Request):
+    return render(request, "guide_check.html")
+
+
+@app.get("/api/guide-check/search")
+async def guide_check_search(q: str = ""):
+    with db() as conn:
+        return guidecheck.search(conn, q)
+
+
+@app.get("/api/guide-check/{cid}")
+async def guide_check(cid: int):
+    def run():
+        with db() as conn:
+            return guidecheck.check(conn, cid)
+    result = await asyncio.to_thread(run)
+    if result is None:
+        raise HTTPException(404)
+    return result
 
 
 @app.post("/api/channels/{cid}/hidden")
