@@ -92,4 +92,4 @@ def test_games_page(env, tmp_path, monkeypatch):  # noqa: F811
     assert page.index("No. 7 Miami Hurricanes") < page.index("UFC 301") < page.index("Boxing Night")
     assert 'data-when="live"' in page and 'data-when="upcoming"' in page and 'data-when="done"' in page
     assert "5:34 - 3rd Quarter" in page and "not found on ESPN" not in page.split("UFC 301")[0]
-    assert "no league in the name" in page                                       # UFC isn't in the league list
+    assert "not a two-team game" in page                                         # UFC 301: one name, no teams

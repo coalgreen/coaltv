@@ -145,3 +145,45 @@ def test_scoreboard_fetch_and_cache(monkeypatch):
     schedule._cache.clear()
     assert schedule._fetch_scoreboard("nfl", "20261230") is None
     assert schedule._fetch_scoreboard("unknown", "20261230") is None
+
+
+def test_shorthand_team_names():
+    from app.schedule import _matches
+
+    def c(disp, short, loc, name, abbr):
+        return {"team": {"displayName": disp, "shortDisplayName": short, "location": loc, "name": name,
+                         "abbreviation": abbr}}
+    LAC = c("Los Angeles Chargers", "Chargers", "Los Angeles", "Chargers", "LAC")
+    NYJ = c("New York Jets", "Jets", "New York", "Jets", "NYJ")
+    TB = c("Tampa Bay Buccaneers", "Buccaneers", "Tampa Bay", "Buccaneers", "TB")
+    SF = c("San Francisco 49ers", "49ers", "San Francisco", "49ers", "SF")
+    PHI = c("Philadelphia 76ers", "76ers", "Philadelphia", "76ers", "PHI")
+    LT = c("Louisiana Tech Bulldogs", "Louisiana Tech", "Louisiana Tech", "Bulldogs", "LT")
+    AUB = c("Auburn Tigers", "Auburn", "Auburn", "Tigers", "AUB")
+    for want, team, league in [("LA Chargers", LAC, "nfl"), ("NY Jets", NYJ, "nfl"), ("Tampa Bay Bucs", TB, "nfl"),
+                               ("TB Buccaneers", TB, "nfl"), ("Niners", SF, "nfl"), ("SF 49ers", SF, "nfl"),
+                               ("Sixers", PHI, "nba"), ("Philly 76ers", PHI, "nba"), ("Louisiana Tech", LT, "ncaaf")]:
+        assert _matches(want, team, league), want
+    assert not _matches("LSU Tigers", AUB, "ncaaf")          # college nicknames aren't unique
+    assert not _matches("LA Rams", LAC, "nfl")
+
+
+def test_no_match_reasons(monkeypatch):
+    from datetime import datetime, timezone
+    from app import artwork, eventguide, schedule
+    from app.db import DEFAULT_LEAGUES, DEFAULT_RULES, DEFAULT_SETTINGS
+    from app.dummy import parse_event
+    rules = [{"id": i, "name": n, "pattern": p, "enabled": 1} for i, (n, p) in enumerate(DEFAULT_RULES)]
+    leagues = artwork.parse_leagues(DEFAULT_LEAGUES)
+    now = datetime(2026, 12, 31, 3, 0, tzinfo=timezone.utc)
+
+    def reason(name, group=""):
+        ev = parse_event(name, rules, DEFAULT_SETTINGS, now)
+        return eventguide.plan(ev, name, group, [], DEFAULT_SETTINGS, leagues, set(), now, True, "UTC").espn_reason
+    monkeypatch.setattr(schedule, "scoreboard", lambda league, day: None)
+    assert reason("NFL Game Pass 01: NY Jets vs Miami Dolphins @ Jan 03 01:00 PM ET") == "ESPN didn't answer"
+    monkeypatch.setattr(schedule, "scoreboard", lambda league, day: [])
+    assert reason("NFL Game Pass 01: NY Jets vs Miami Dolphins @ Jan 03 01:00 PM ET") == \
+        "no NFL game between these teams on ESPN"
+    assert reason("NFL Game Pass 01: NFL RedZone @ Jan 03 01:00 PM ET") == "not a two-team game"
+    assert reason("Game 7: Jets vs Dolphins @ Jan 03 01:00 PM ET") == "no league in the name"

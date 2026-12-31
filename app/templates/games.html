@@ -36,7 +36,7 @@
       <div class="game-src small">
         <span class="src src-{{ 'provider' if g.title_from == 'provider' else ('coaltv' if g.title_from == 'name' else 'espn') }}">
           {{ {'espn': 'ESPN', 'provider': 'Provider', 'name': 'Name only'}[g.title_from] }}</span>
-        {% if g.title_from != 'espn' %}<div class="muted">{% if not g.league %}no league in the name{% else %}{{ g.league|upper }}, not found on ESPN{% endif %}</div>{% endif %}
+        {% if g.title_from != 'espn' %}<div class="muted">{{ g.espn_reason or ('no league in the name' if not g.league else 'not found on ESPN') }}</div>{% endif %}
         <a href="/guide-check?ch={{ g.channel_id }}">check guide</a>
       </div>
     </li>

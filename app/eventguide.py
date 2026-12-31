@@ -39,6 +39,7 @@ class Plan:
     league: str | None = None
     match_title: str = ""           # the title as read from the name (for pictures)
     entry: tuple | None = None      # the provider's guide entry for this game, if one was found
+    espn_reason: str = ""           # why there's no ESPN match, in words
 
 
 def feed_tag(title: str) -> str:
@@ -77,6 +78,20 @@ def plan(event: dummy.Event, channel_name: str, group_name: str, provider_entrie
     teams = artwork.split_teams(event.title)
     league = artwork.find_league(leagues, channel_name, group_name or "")
     game = schedule.find_game(league, teams, event.start) if (use_espn and teams and league) else None
+    if game:
+        reason = ""
+    elif not use_espn:
+        reason = "ESPN lookup is off"
+    elif not teams:
+        reason = "not a two-team game"
+    elif not league:
+        reason = "no league in the name"
+    elif league not in schedule.LEAGUES:
+        reason = f"ESPN lookup not available for {league.upper()}"
+    elif schedule.games_on(league, event.start) is None:
+        reason = "ESPN didn't answer"
+    else:
+        reason = f"no {league.upper()} game between these teams on ESPN"
     tag = feed_tag(event.title)
 
     ref_start = game.start if game else event.start
@@ -111,4 +126,5 @@ def plan(event: dummy.Event, channel_name: str, group_name: str, provider_entrie
     desc = "\n".join(parts) or f"{channel_name} - {dummy.fmt_local(start, display_tz)}"
 
     return Plan(title=title, desc=desc, start=start, end=end, final=final, game=game, title_from=title_from,
-                timing_from=timing_from, desc_from=desc_from, league=league, match_title=event.title, entry=entry)
+                timing_from=timing_from, desc_from=desc_from, league=league, match_title=event.title, entry=entry,
+                espn_reason=reason)

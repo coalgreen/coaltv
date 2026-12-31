@@ -323,6 +323,7 @@ def build_epg(conn: sqlite3.Connection, now: datetime | None = None) -> dict:
                     "title": p.title, "start": p.start.isoformat(), "end": p.end.isoformat(), "final": p.final,
                     "state": game.state if game else None, "detail": game.detail if game else "",
                     "title_from": p.title_from, "timing_from": p.timing_from, "league": p.league,
+                    "espn_reason": p.espn_reason,
                     "thumb": pic["thumb"] if pic else None,
                 })
                 if game and (game.state == "in" or (game.state == "pre" and p.start - now < timedelta(hours=1))):

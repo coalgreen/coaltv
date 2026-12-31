@@ -186,6 +186,17 @@ _fetch_scoreboard = scoreboard   # the real fetch, for tests that stub `scoreboa
 
 _RANKING = re.compile(r"(?:\bno\.?\s*\d+\b|#\s*\d+|\(\s*\d+\s*\))", re.IGNORECASE)   # "No. 7", "#24", "(5)"
 _WORD_FIXES = {"st": "state", "&": "and"}
+# Shorthand IPTV names use for pro teams' cities and nicknames ("LA Chargers", "NY Jets", "Tampa Bay Bucs").
+# Tried in addition to the name as written, so "LA Tech" still matches Louisiana Tech the normal way.
+_CITY = {"la": ["los", "angeles"], "ny": ["new", "york"], "kc": ["kansas", "city"], "tb": ["tampa", "bay"],
+         "sf": ["san", "francisco"], "gb": ["green", "bay"], "ne": ["new", "england"], "lv": ["las", "vegas"],
+         "jax": ["jacksonville"], "wsh": ["washington"], "nola": ["new", "orleans"], "phx": ["phoenix"],
+         "okc": ["oklahoma", "city"], "sa": ["san", "antonio"], "gs": ["golden", "state"], "nj": ["new", "jersey"],
+         "stl": ["st", "louis"], "sd": ["san", "diego"], "dc": ["washington"], "ari": ["arizona"]}
+_NICK = {"bucs": "buccaneers", "niners": "49ers", "pats": "patriots", "jags": "jaguars", "sixers": "76ers",
+         "cavs": "cavaliers", "mavs": "mavericks", "wolves": "timberwolves", "dbacks": "diamondbacks",
+         "d-backs": "diamondbacks", "nats": "nationals", "yanks": "yankees", "habs": "canadiens"}
+PRO = {"nfl", "nba", "wnba", "nhl", "mlb", "mls"}    # leagues where a nickname alone is unique
 
 
 def _words(text: str) -> list[str]:
@@ -204,20 +215,46 @@ def _team_names(competitor: dict) -> list[list[str]]:
     return [_words(n) for n in names if n]
 
 
-def _matches(team: str, competitor: dict) -> bool:
-    """'Miami' matches 'Miami Hurricanes'; 'Oklahoma St' matches 'Oklahoma State'; 'CLEM' matches CLEM."""
-    want = _words(team)
-    if not want:
+def _expanded(words: list[str]) -> list[str]:
+    out = []
+    for i, w in enumerate(words):
+        if i == 0 and w in _CITY:
+            out.extend(_CITY[w])
+        else:
+            out.append(_NICK.get(w, w))
+    return out
+
+
+def _matches(team: str, competitor: dict, league: str | None = None) -> bool:
+    """'Miami' matches 'Miami Hurricanes'; 'Oklahoma St' matches 'Oklahoma State'; 'CLEM' matches CLEM;
+    'LA Chargers', 'NY Jets', 'Tampa Bay Bucs' match too; in pro leagues so does the nickname alone."""
+    written = _words(team)
+    if not written:
         return False
-    for name in _team_names(competitor):
-        if not name:
-            continue
-        if want == name:
-            return True
-        # every word of the channel's team name appears, in order, at the start of one of ESPN's names
-        if len(want) <= len(name) and name[:len(want)] == want:
+    names = [n for n in _team_names(competitor) if n]
+    for want in (written, _expanded(written)):
+        for name in names:
+            if want == name:
+                return True
+            # every word of the channel's team name appears, in order, at the start of one of ESPN's names
+            if len(want) <= len(name) and name[:len(want)] == want:
+                return True
+    if league in PRO:
+        nick = _words((competitor.get("team") or {}).get("name") or "")
+        want = _expanded(written)
+        if nick and len(want) >= len(nick) and want[-len(nick):] == nick:
             return True
     return False
+
+
+def games_on(league: str, around: datetime) -> list[str] | None:
+    """ESPN's games for the league on that (Eastern) day, as names; None if ESPN didn't answer."""
+    if league not in LEAGUES:
+        return None
+    events = scoreboard(league, around.astimezone(EASTERN).strftime("%Y%m%d"))
+    if events is None:
+        return None
+    return [e.get("name") or e.get("shortName") or "" for e in events]
 
 
 def find_game(league: str, teams: tuple[str, str], around: datetime) -> Game | None:
@@ -233,8 +270,8 @@ def find_game(league: str, teams: tuple[str, str], around: datetime) -> Game | N
             if len(comps) != 2:
                 continue
             a, b = teams
-            if not ((_matches(a, comps[0]) and _matches(b, comps[1])) or
-                    (_matches(a, comps[1]) and _matches(b, comps[0]))):
+            if not ((_matches(a, comps[0], league) and _matches(b, comps[1], league)) or
+                    (_matches(a, comps[1], league) and _matches(b, comps[0], league))):
                 continue
             start = _parse_date(e.get("date"))
             if not start:

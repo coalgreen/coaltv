@@ -132,21 +132,19 @@ def check(conn: sqlite3.Connection, channel_id: int, now: datetime | None = None
         ev = {"title": event.title, "start": _iso(event.start), "rule": event.rule}
         teams = artwork.split_teams(event.title)
         league = artwork.find_league(leagues, r["name"], r["group_name"] or "")
-        if not use_espn:
-            espn_note = "ESPN lookup is turned off"
-        elif not teams:
-            espn_note = "Not a two-team game, so no ESPN lookup"
-        elif league not in schedule.LEAGUES:
-            espn_note = "No league recognized in the channel or group name, so no ESPN lookup"
         game_plan = eventguide.plan(event, r["name"], r["group_name"] or "", raw, settings, leagues, placeholders,
                                     now, use_espn, config.DISPLAY_TZ)
         if game_plan.game:
             g = game_plan.game
             espn = {"name": g.name, "start": _iso(g.start), "status": g.detail, "state": g.state}
-        elif espn_note is None:
-            answered = schedule.scoreboard(league, event.start.astimezone(schedule.EASTERN).strftime("%Y%m%d"))
-            espn_note = ("ESPN isn't answering" if answered is None
-                         else f"No {league.upper()} game between these teams on ESPN")
+        else:
+            espn_note = "No ESPN match: " + game_plan.espn_reason
+            if game_plan.espn_reason.startswith("no ") and " game between" in game_plan.espn_reason:
+                that_day = schedule.games_on(league, event.start) or []
+                ev["teams"] = list(teams)
+                espn_games_that_day = that_day
+                espn_note += (f" (looked for {teams[0]!r} and {teams[1]!r})")
+                ev["espn_games_that_day"] = espn_games_that_day[:40]
         # Mark which provider entry was used as the game's source.
         used = game_plan.entry
         for p in provider:
