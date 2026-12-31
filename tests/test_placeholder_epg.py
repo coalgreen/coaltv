@@ -172,3 +172,33 @@ def test_game_in_name_beats_blank_or_unrelated_provider_guide(env, tmp_path):  #
         s = datetime.strptime(p.get("start"), "%Y%m%d%H%M%S %z")
         e = datetime.strptime(p.get("stop"), "%Y%m%d%H%M%S %z")
         assert e > s and (p.findtext("title") or "").strip()
+
+
+def test_provider_game_entry_near_named_time_is_kept_and_holes_filled(env, tmp_path):  # noqa: F811
+    """Miami vs Utah: the name says 6:30 PM ET, the provider's own entry starts at kickoff an hour later."""
+    db, sync, output = env
+    fmt = "%Y%m%d%H%M%S +0000"
+    now = datetime(2026, 12, 31, 2, 20, tzinfo=timezone.utc)                 # Wed 7:20 PM Phoenix
+    named = datetime(2026, 12, 30, 23, 30, tzinfo=timezone.utc)              # 6:30 PM ET = 4:30 PM Phoenix
+    t = lambda d, h: (d + timedelta(hours=h)).strftime(fmt)                  # noqa: E731
+    (tmp_path / "epg").mkdir(exist_ok=True)
+    (tmp_path / "epg" / "1.xml").write_text(
+        '<?xml version="1.0"?><tv>'
+        # attributes in an unusual order, game entry an hour after the named time, a hole before it
+        f'<programme channel="n3" stop="{t(named, -1)}" start="{t(named, -4)}"><title>College Football Pregame</title></programme>'
+        f'<programme channel="n3" stop="{t(named, 4.5)}" start="{t(named, 1)}"><title>Utah vs. Miami</title></programme>'
+        "</tv>")
+    with db.db() as conn:
+        sync.apply_lineup(conn, provider(conn), cats("NCAAF"), streams([
+            (3, 1, "NCAAF 03: College Football Playoff: No. 7 Miami vs. No. 2 Utah @ 30 Dec 06:30 PM ET", "n3")]))
+        stats = output.build_epg(conn, now=now)
+    tree = ET.parse(tmp_path / "out" / "epg.xml")
+    assert _at(tree, "p1.3", now) == "Utah vs. Miami"                                    # provider's own, kept
+    assert _at(tree, "p1.3", named - timedelta(hours=2)) == "College Football Pregame"
+    hole = _at(tree, "p1.3", named + timedelta(minutes=30))                              # between the two
+    assert hole and hole != "Utah vs. Miami"
+    after = _at(tree, "p1.3", named + timedelta(hours=6))                                # after the provider's
+    assert after is not None
+    assert stats["placeholder_replaced"] == 0
+    spans = sorted((p.get("start"), p.get("stop")) for p in tree.findall("programme") if p.get("channel") == "p1.3")
+    assert all(a[1] <= b[0] for a, b in zip(spans, spans[1:]))                           # no overlaps

@@ -155,7 +155,8 @@ def _copy_programmes(path, wanted: dict[str, list[str]], out, window_start, wind
     Each line written is "<our channel id>\t<programme xml>", with start/stop rewritten in the standard
     format. Programmes without a usable time span are skipped. Channels get added to `got`; to `real`
     when at least one programme has a title that isn't blank or a placeholder like "No Event"; and to
-    `covers` when such a programme is on at the start of the event in the channel's name (`event_starts`).
+    `covers` when such a programme overlaps the event in the channel's name (`event_starts` holds each
+    event's (from, to) window, padded because the time in a name and the provider's kickoff rarely match).
     """
     if not wanted or not path.exists():
         return 0
@@ -188,8 +189,8 @@ def _copy_programmes(path, wanted: dict[str, list[str]], out, window_start, wind
                                 if is_real and real is not None:
                                     real.add(tid)
                                 if is_real and covers is not None and event_starts:
-                                    ev_start = event_starts.get(tid)
-                                    if ev_start is not None and start <= ev_start < stop:
+                                    around = event_starts.get(tid)
+                                    if around is not None and start < around[1] and stop > around[0]:
                                         covers.add(tid)
                                 if spans is not None:
                                     span = spans.setdefault(tid, [start, stop])
@@ -202,6 +203,26 @@ def _copy_programmes(path, wanted: dict[str, list[str]], out, window_start, wind
             # A truncated or broken guide still gives us whatever came before the error.
             pass
     return count
+
+
+_START = re.compile(r'\sstart="([^"]+)"')
+_STOP = re.compile(r'\sstop="([^"]+)"')
+
+
+def _gaps(intervals, window_start, until, now, min_gap) -> list[tuple[datetime, datetime]]:
+    """Stretches up to `until` that the provider's programmes leave empty. Before its first programme
+    only counts when nothing is on now (a guide that starts in the future)."""
+    gaps = []
+    cursor = window_start
+    for start, stop in sorted(i for i in intervals if i[0] and i[1]):
+        if start >= until:
+            break
+        if start - cursor > min_gap and (cursor > window_start or start - now > min_gap):
+            gaps.append((cursor, start))
+        cursor = max(cursor, stop)
+    if until - cursor > min_gap:
+        gaps.append((cursor, until))
+    return gaps
 
 
 def build_epg(conn: sqlite3.Connection, now: datetime | None = None) -> dict:
@@ -226,7 +247,10 @@ def build_epg(conn: sqlite3.Connection, now: datetime | None = None) -> dict:
     art = artwork.Artwork(settings, rules)
     events: dict[str, dummy.Event | None] = {tvg_id(r): dummy.parse_event(r["name"], rules, settings, now)
                                              for r in rows}
-    event_starts = {tid: ev.start for tid, ev in events.items() if ev}
+    # The window around each named event in which a provider programme counts as "about this game".
+    pad = timedelta(hours=2)
+    length = timedelta(minutes=int(settings.get("dummy_duration_min") or 180))
+    event_starts = {tid: (ev.start - pad, ev.start + length + pad) for tid, ev in events.items() if ev}
     got: set[str] = set()
     has_real: set[str] = set()
     covers: set[str] = set()          # channels whose provider guide has a real programme at the named event
@@ -237,7 +261,7 @@ def build_epg(conn: sqlite3.Connection, now: datetime | None = None) -> dict:
                              placeholders, has_real, spans, event_starts, covers)
 
     # Which channels keep the provider's guide:
-    # - a game and time in the name: only if the provider's guide has a real programme at that time
+    # - a game and time in the name: only if the provider's guide has a real programme around that time
     #   (otherwise its guide is about some other day's game, blank, or "No Event"), else the name wins;
     # - no event in the name: any provider guide, even placeholders like "NO EVENT".
     keep: set[str] = set()
@@ -262,22 +286,25 @@ def build_epg(conn: sqlite3.Connection, now: datetime | None = None) -> dict:
             if logo:
                 out.write(f"<icon src={quoteattr(logo)}/>")
             out.write("</channel>\n")
+        intervals: dict[str, list[tuple[datetime, datetime]]] = {}
         with open(staged, encoding="utf-8") as stage:
             for line in stage:
                 tid, _, xml = line.partition("\t")
                 if tid in keep:
                     out.write(xml)
                     real += 1
+                    head = xml[:xml.find(">")]
+                    s, e = _START.search(head), _STOP.search(head)
+                    if s and e:
+                        intervals.setdefault(tid, []).append(
+                            (_parse_xmltv_time(s.group(1)), _parse_xmltv_time(e.group(1))))
         min_gap = timedelta(minutes=15)
         for r in rows:
             tid = tvg_id(r)
             if tid in keep:
-                # The provider's guide often covers only part of the window (it stops after tonight, or
-                # starts tomorrow): fill before and after it so the channel never shows "no guide data".
-                first, last = spans.get(tid, (window_start, dummy_end))
-                gaps = [(window_start, first)] if first - now > min_gap else []   # nothing on right now
-                if dummy_end - last > min_gap:
-                    gaps.append((last, dummy_end))
+                # The provider's guide often covers only part of the window (it stops after tonight, starts
+                # tomorrow, or has holes): fill around and between its programmes so nothing shows blank.
+                gaps = _gaps(intervals.get(tid, []), window_start, dummy_end, now, min_gap)
             else:
                 gaps = [(window_start, dummy_end)]
             if not gaps:
