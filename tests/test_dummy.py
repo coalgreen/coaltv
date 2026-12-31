@@ -40,8 +40,8 @@ def test_programme_blocks_cover_event():
     start, end = NOW - timedelta(hours=12), NOW + timedelta(days=2)
     blocks = programmes_for("PPV 01", ev, DEFAULT_SETTINGS, start, end, "America/Phoenix")
     titles = [b[2] for b in blocks]
-    assert titles[:3] == ["Upcoming: UFC 300", "UFC 300", "Ended: UFC 300"]
-    assert set(titles[3:]) == {"No event scheduled"}         # after "Ended" (3 h), the plain name takes over
+    assert titles[:2] == ["Upcoming: UFC 300", "UFC 300"]
+    assert set(titles[2:]) == {"No event scheduled"}         # after the event, the plain name (no "Ended")
     assert blocks[1][1] - blocks[1][0] == timedelta(minutes=180)
 
 
@@ -92,7 +92,7 @@ def test_fallback_title(name, title):
     assert blocks and all(b[2] == title and b[3] == name for b in blocks)
 
 
-def test_ended_is_short_then_plain_name():
+def test_after_the_game_plain_name():
     from app.dummy import base_name
     name = "NFL Game Pass 01: Cincinnati Bengals vs. Indianapolis Colts @ 26 Dec 04:30 PM ET"
     now = datetime(2026, 12, 27, 3, 0, tzinfo=timezone.utc)          # Sat 8 PM Phoenix, game over at 5:30
@@ -100,15 +100,11 @@ def test_ended_is_short_then_plain_name():
     start, end = now - timedelta(hours=12), now + timedelta(hours=48)
     blocks = programmes_for(name, ev, DEFAULT_SETTINGS, start, end, "America/Phoenix")
     titles = [b[2] for b in blocks]
-    assert titles[:3] == ["Upcoming: Cincinnati Bengals vs. Indianapolis Colts",
-                          "Cincinnati Bengals vs. Indianapolis Colts", "Ended: Cincinnati Bengals vs. Indianapolis Colts"]
-    ended = blocks[2]
-    assert ended[1] - ended[0] == timedelta(hours=3)
-    assert set(titles[3:]) == {"NFL Game Pass 01"}
+    assert titles[:2] == ["Upcoming: Cincinnati Bengals vs. Indianapolis Colts",
+                          "Cincinnati Bengals vs. Indianapolis Colts"]
+    assert blocks[2][0] == blocks[1][1]                                  # plain name right after the game
+    assert set(titles[2:]) == {"NFL Game Pass 01"}
     assert blocks[-1][1] == end and all(a[1] == b[0] for a, b in zip(blocks, blocks[1:]))   # no gaps
     assert base_name("PPV 01: UFC 300 12/21 7PM ET", DEFAULT_SETTINGS["dummy_title_cleanup"]) == "PPV 01"
     assert base_name("US: NFL Game Pass 03: X vs Y", DEFAULT_SETTINGS["dummy_title_cleanup"]) == "NFL Game Pass 03"
     assert base_name("UFC 300 7PM ET", DEFAULT_SETTINGS["dummy_title_cleanup"]) == "No event scheduled"
-    longer = dict(DEFAULT_SETTINGS, dummy_ended_hours="6")
-    blocks = programmes_for(name, ev, longer, start, end, "America/Phoenix")
-    assert blocks[2][1] - blocks[2][0] == timedelta(hours=6)

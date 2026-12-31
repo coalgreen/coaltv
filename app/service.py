@@ -112,7 +112,7 @@ async def _scheduler() -> None:
                 epg_due = _due(p["last_epg_refresh"], eh)
                 if lineup_due or epg_due:
                     await refresh_provider(p["id"], with_epg=epg_due)
-            # The guide is time-based (dummy "Upcoming"/"Ended" blocks, rolling window),
+            # The guide is time-based (dummy "Upcoming" blocks, rolling window),
             # so rebuild it at least hourly even when nothing else changed.
             if _due(last_build.get("built_at"), 1):
                 request_rebuild()

@@ -148,15 +148,12 @@ def _norm_title(title: str) -> str:
 
 def _copy_programmes(path, wanted: dict[str, list[str]], out, window_start, window_end, got: set[str],
                      placeholders: set[str] = frozenset(), real: set[str] | None = None,
-                     spans: dict[str, list] | None = None, event_starts: dict | None = None,
-                     covers: set[str] | None = None) -> int:
+                     spans: dict[str, list] | None = None) -> int:
     """Streams one provider's XMLTV, writing matching programmes re-pointed at our channel ids.
 
     Each line written is "<our channel id>\t<programme xml>", with start/stop rewritten in the standard
-    format. Programmes without a usable time span are skipped. Channels get added to `got`; to `real`
-    when at least one programme has a title that isn't blank or a placeholder like "No Event"; and to
-    `covers` when such a programme overlaps the event in the channel's name (`event_starts` holds each
-    event's (from, to) window, padded because the time in a name and the provider's kickoff rarely match).
+    format. Programmes without a usable time span are skipped. Channels get added to `got`, and to `real`
+    when at least one programme has a title that isn't blank or a placeholder like "No Event".
     """
     if not wanted or not path.exists():
         return 0
@@ -188,10 +185,6 @@ def _copy_programmes(path, wanted: dict[str, list[str]], out, window_start, wind
                                 got.add(tid)
                                 if is_real and real is not None:
                                     real.add(tid)
-                                if is_real and covers is not None and event_starts:
-                                    around = event_starts.get(tid)
-                                    if around is not None and start < around[1] and stop > around[0]:
-                                        covers.add(tid)
                                 if spans is not None:
                                     span = spans.setdefault(tid, [start, stop])
                                     span[0], span[1] = min(span[0], start), max(span[1], stop)
@@ -247,30 +240,24 @@ def build_epg(conn: sqlite3.Connection, now: datetime | None = None) -> dict:
     art = artwork.Artwork(settings, rules)
     events: dict[str, dummy.Event | None] = {tvg_id(r): dummy.parse_event(r["name"], rules, settings, now)
                                              for r in rows}
-    # The window around each named event in which a provider programme counts as "about this game".
-    pad = timedelta(hours=2)
-    length = timedelta(minutes=int(settings.get("dummy_duration_min") or 180))
-    event_starts = {tid: (ev.start - pad, ev.start + length + pad) for tid, ev in events.items() if ev}
     got: set[str] = set()
     has_real: set[str] = set()
-    covers: set[str] = set()          # channels whose provider guide has a real programme at the named event
     spans: dict[str, list] = {}       # first start / last stop of each channel's provider guide
     with open(staged, "w", encoding="utf-8") as stage:
         for pid, mapping in wanted.items():
             _copy_programmes(config.EPG_DIR / f"{pid}.xml", mapping, stage, window_start, window_end, got,
-                             placeholders, has_real, spans, event_starts, covers)
+                             placeholders, has_real, spans)
 
-    # Which channels keep the provider's guide:
-    # - a game and time in the name: only if the provider's guide has a real programme around that time
-    #   (otherwise its guide is about some other day's game, blank, or "No Event"), else the name wins;
-    # - no event in the name: any provider guide, even placeholders like "NO EVENT".
+    # Which channels keep the provider's guide: any with a real programme (the provider's guide wins
+    # whenever it has one; CoalTV only fills the empty time around it), and placeholder-only ones
+    # ("No Event Today") whose name has no event to show instead.
     keep: set[str] = set()
     replaced = 0
     for r in rows:
         tid = tvg_id(r)
         if tid not in got:
             continue
-        if events[tid] is None or tid in covers:
+        if tid in has_real or events[tid] is None:
             keep.add(tid)
         else:
             replaced += 1

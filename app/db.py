@@ -144,8 +144,6 @@ DEFAULT_SETTINGS = {
     # Strips channel-number prefixes like "PPV 01: ", "NFL 05 | ", "EVENT 3 - ".
     "dummy_title_cleanup": r"^\s*(?:[A-Za-z][A-Za-z+ ]{1,20}?\s*\d{1,3}|LIVE|EVENT|PPV)\s*[:|\-]\s*",
     "dummy_days": "2",
-    # How long "Ended: <game>" stays in the guide before the channel's plain name takes over.
-    "dummy_ended_hours": "3",
     # Provider guide titles that mean "nothing on". When a channel's guide is only these and its name has an
     # event in it, the event from the name is used instead.
     # Matchup artwork from a game-thumbs server: its address (blank = off), whether event channels also get

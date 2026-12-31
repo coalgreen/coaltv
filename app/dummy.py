@@ -214,15 +214,11 @@ def programmes_for(channel_name: str, event: Event | None, settings: dict, windo
         if start < window_end and end > window_start:
             out.append((max(start, window_start), min(end, window_end), event.title, f"{channel_name} - {when}"))
         if end < window_end:
-            # "Ended" only for a while: event channels get reused for the next game, and an app that hasn't
-            # re-downloaded the guide shouldn't keep showing yesterday's game all day.
-            ended_for = timedelta(hours=max(0.5, float(settings.get("dummy_ended_hours") or 3)))
-            ended_until = min(end + ended_for, window_end)
-            if ended_until > window_start:
-                out.append((max(end, window_start), ended_until, f"Ended: {event.title}", f"Started {when}"))
+            # After the game: the channel's plain name ("NCAAF 03"). Event channels get reused for the next
+            # game, so the guide doesn't claim anything about this one once it's over.
             block = timedelta(minutes=max(15, int(settings.get("dummy_fallback_block_min") or 120)))
             filler = base_name(channel_name, settings.get("dummy_title_cleanup") or "")
-            cursor = max(ended_until, window_start)
+            cursor = max(end, window_start)
             while cursor < window_end:
                 out.append((cursor, min(cursor + block, window_end), filler, "Nothing listed for this channel yet"))
                 cursor += block

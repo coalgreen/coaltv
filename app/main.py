@@ -362,7 +362,7 @@ async def channel_hidden(request: Request, cid: int):
 # -------------------------------------------------------- dummy EPG ----
 
 DUMMY_SETTINGS = ("dummy_source_tz", "dummy_duration_min", "dummy_fallback_block_min",
-                  "dummy_title_cleanup", "dummy_days", "dummy_ended_hours", "epg_placeholder_titles",
+                  "dummy_title_cleanup", "dummy_days", "epg_placeholder_titles",
                   "gamethumbs_url", "gamethumbs_leagues")
 
 

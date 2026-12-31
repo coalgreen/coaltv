@@ -111,8 +111,7 @@ def test_partial_provider_guide_is_filled(env, tmp_path):  # noqa: F811
                 e = datetime.strptime(p.get("stop"), "%Y%m%d%H%M%S %z")
                 if s <= when < e:
                     return p.findtext("title")
-    # The provider's guide is about last night, not the game in the name: the name wins all day.
-    assert at("p1.1", NOW - timedelta(hours=8)) == "Upcoming: NFL RedZone"
+    assert at("p1.1", NOW - timedelta(hours=8)) == "NFL RedZone Pregame"            # provider's own, kept
     assert at("p1.1", NOW + timedelta(hours=1)) == "Upcoming: NFL RedZone"           # filled from the name
     assert at("p1.12", NOW + timedelta(hours=1)) == "NO EVENT"                       # name-only filler
     assert at("p1.40", NOW + timedelta(hours=1)) == "Late Starter"                   # nothing on now: filled
@@ -140,8 +139,8 @@ def _at(tree, channel, when):
                 return p.findtext("title")
 
 
-def test_game_in_name_beats_blank_or_unrelated_provider_guide(env, tmp_path):  # noqa: F811
-    """NCAAF 02/03 on Dec 30: blank stretches where the provider's guide was on top of the game."""
+def test_undrawable_provider_entries_dont_count(env, tmp_path):  # noqa: F811
+    """NCAAF 02/03 on Dec 30: provider entries with no title or no end time leave the name's game in charge."""
     db, sync, output = env
     fmt = "%Y%m%d%H%M%S +0000"
     now = datetime(2026, 12, 31, 1, 40, tzinfo=timezone.utc)                 # Wed Dec 30, 6:40 PM Phoenix
@@ -164,7 +163,7 @@ def test_game_in_name_beats_blank_or_unrelated_provider_guide(env, tmp_path):  #
             (5, 1, "NCAAF 05: Texas vs Oregon @ 30 Dec 07:00 PM ET", "n5")]))
         output.build_epg(conn, now=now)
     tree = ET.parse(tmp_path / "out" / "epg.xml")
-    assert _at(tree, "p1.2", now) == "Ended: Penn State vs. #24 Kentucky"
+    assert _at(tree, "p1.2", now) == "NCAAF 02"                                            # game over: plain name
     assert _at(tree, "p1.3", now) == "College Football Playoff: No. 7 Miami vs. No. 2 Utah"
     assert _at(tree, "p1.5", now) == "Bowl Game: Texas at Oregon"                           # provider's own
     assert _at(tree, "p1.5", now + timedelta(hours=3)) is not None                          # and filled after
