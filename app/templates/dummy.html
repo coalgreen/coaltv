@@ -55,6 +55,12 @@
     <label>Placeholder guide titles <input name="epg_placeholder_titles" value="{{ settings.epg_placeholder_titles }}">
       <span class="hint">Comma-separated. When a channel's guide from the provider is only these (like "No Event Today")
         and its name has an event and time in it, the dummy guide reads the event from the name instead.</span></label>
+    <h3 class="sub">Real game times</h3>
+    <label class="check"><input type="checkbox" name="espn_status" value="1" {{ 'checked' if settings.espn_status == '1' }}>
+      Look up two-team games on ESPN for their real start time and live status</label>
+    <p class="hint">Games stay in the guide while ESPN says they're on, and show "Ended" only once ESPN says they're
+      final. Uses the league list below. Games ESPN doesn't have get a typical length for their league
+      (college football 4 h, NFL 3.5 h, NBA 2.75 h, ...) and no "Ended".</p>
     <h3 class="sub">Matchup artwork</h3>
     <label>game-thumbs address <input name="gamethumbs_url" value="{{ settings.gamethumbs_url }}" placeholder="http://10.0.0.5:3000 (blank = off)" autocomplete="off">
       <span class="hint">For events with two teams in the name, the guide gets a matchup picture from your
@@ -63,8 +69,8 @@
     <label class="check"><input type="checkbox" name="gamethumbs_logos" value="1" {{ 'checked' if settings.gamethumbs_logos == '1' }}>
       Also use the matchup as the channel logo while a game is in the channel name</label>
     <label>Leagues <textarea name="gamethumbs_leagues" rows="8" class="mono">{{ settings.gamethumbs_leagues }}</textarea>
-      <span class="hint">One per line: words in the channel or group name = game-thumbs league code. The first line that
-        matches wins.</span></label>
+      <span class="hint">One per line: words in the channel or group name = league code. Used for the ESPN lookup and
+        the matchup pictures. The first line that matches wins.</span></label>
     <div><button class="btn primary">Save options</button></div>
   </form>
   <p class="muted small">Times are shown in {{ display_tz }} (set with the TZ environment variable).</p>
@@ -158,6 +164,11 @@ nameInput.addEventListener('input', () => {
     const r = await getJSON('/api/dummy/test?name=' + encodeURIComponent(name));
     if (r && r.match) {
       out.innerHTML = `<b>${esc(r.title)}</b> · starts ${esc(r.when)} <span class="muted">(${esc(r.rule)})</span>`;
+      if (r.espn) {
+        out.innerHTML += `<div>ESPN: ${esc(r.espn.name)} · ${esc(r.espn.start)} · <b>${esc(r.espn.status)}</b></div>`;
+      } else if (r.espn_note) {
+        out.innerHTML += `<div class="muted">${esc(r.espn_note)}: using the time in the name</div>`;
+      }
       if (r.art) {
         out.innerHTML += `<div class="art-preview">
           <img src="${esc(r.art.thumb)}" alt="matchup thumbnail" loading="lazy">

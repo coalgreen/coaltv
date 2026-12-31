@@ -29,7 +29,7 @@ log = logging.getLogger("coaltv")
 # "Lions at Vikings", "Chiefs @ Bills", "Man Utd v Chelsea", "Commanders vs. Vikings"
 _SPLIT = re.compile(r"\s+(?:vs?\.?|at|@)\s+", re.IGNORECASE)
 _TRAILING_PAREN = re.compile(r"\s*[(\[][^)\]]*[)\]]\s*$")   # "Vikings (NFL | 4k - SNF)", "Bills (10-4)"
-_RANK = re.compile(r"^\s*(?:#\s*\d+|\(\d+\))\s+")           # "#5 Ohio State", "(5) Ohio State"
+_RANK = re.compile(r"^\s*(?:#\s*\d+|\(\d+\)|no\.?\s*\d+)\s+", re.IGNORECASE)   # "#5 Ohio State", "(5) ...", "No. 7 Miami"
 
 
 def parse_leagues(text: str) -> list[tuple[re.Pattern, str]]:
@@ -56,6 +56,7 @@ def find_league(leagues, *texts: str) -> str | None:
 
 
 def _clean_team(team: str) -> str:
+    team = team.rsplit(":", 1)[-1]          # "College Football Playoff: No. 7 Miami" -> "No. 7 Miami"
     team = _TRAILING_PAREN.sub("", team)
     team = _RANK.sub("", team)
     return team.strip(" -|:,.")

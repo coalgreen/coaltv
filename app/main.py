@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTex
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import artwork, config, connections, dummy, output, service, xtream_out
+from . import artwork, config, connections, dummy, output, schedule, service, xtream_out
 from .db import db, get_settings, init_db, log_event, set_setting
 from .xtream import XtreamError, norm_base, test_login
 
@@ -399,6 +399,7 @@ async def dummy_settings(request: Request):
                 set_setting(conn, key, str(form.get(key)).strip())
         set_setting(conn, "dummy_fallback", "1" if form.get("dummy_fallback") else "0")
         set_setting(conn, "gamethumbs_logos", "1" if form.get("gamethumbs_logos") else "0")
+        set_setting(conn, "espn_status", "1" if form.get("espn_status") else "0")
     service.request_rebuild()
     return RedirectResponse("/dummy", status_code=303)
 
@@ -477,6 +478,22 @@ async def dummy_test(name: str, pattern: str | None = None, group: str = ""):
         return {"ok": True, "match": False, "fallback": fallback}
     result = {"ok": True, "match": True, "title": ev.title, "when": dummy.fmt_local(ev.start, config.DISPLAY_TZ),
               "rule": ev.rule}
+    if not pattern and settings.get("espn_status", "1") == "1":
+        # Which ESPN game this is, if any, and where it stands.
+        leagues = artwork.parse_leagues(settings.get("gamethumbs_leagues") or artwork.DEFAULT_LEAGUES)
+        teams = artwork.split_teams(ev.title)
+        league = artwork.find_league(leagues, name, group)
+        if teams and league in schedule.LEAGUES:
+            game = await asyncio.to_thread(schedule.find_game, league, teams, ev.start)
+            result["espn"] = ({"name": game.name, "start": dummy.fmt_local(game.start, config.DISPLAY_TZ),
+                               "status": game.detail} if game else None)
+            if game:
+                result["espn_note"] = None
+            else:
+                day = ev.start.astimezone(schedule.EASTERN).strftime("%Y%m%d")
+                answered = await asyncio.to_thread(schedule.scoreboard, league, day)
+                result["espn_note"] = (f"No {league.upper()} game between these teams found on ESPN" if answered is not None
+                                       else "ESPN isn't answering right now")
     base = (settings.get("gamethumbs_url") or "").strip()
     if base and not pattern:
         # What the artwork would be, and why not when there isn't any.

@@ -1,4 +1,5 @@
 """Building the merged playlist (M3U) and guide (XMLTV) files."""
+import dataclasses
 import gzip
 import hashlib
 import os
@@ -11,7 +12,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from xml.sax.saxutils import escape, quoteattr
 
-from . import artwork, config, dummy
+from . import artwork, config, dummy, schedule
 from .db import get_settings
 from .xtream import stream_url
 
@@ -238,6 +239,9 @@ def build_epg(conn: sqlite3.Connection, now: datetime | None = None) -> dict:
     staged = config.OUT_DIR / (EPG_FILE + ".programmes.tmp")
     placeholders = placeholder_set(settings.get("epg_placeholder_titles", ""))
     art = artwork.Artwork(settings, rules)
+    leagues = artwork.parse_leagues(settings.get("gamethumbs_leagues") or artwork.DEFAULT_LEAGUES)
+    use_espn = settings.get("espn_status", "1") == "1"
+    live_games = 0
     events: dict[str, dummy.Event | None] = {tvg_id(r): dummy.parse_event(r["name"], rules, settings, now)
                                              for r in rows}
     got: set[str] = set()
@@ -300,7 +304,20 @@ def build_epg(conn: sqlite3.Connection, now: datetime | None = None) -> dict:
             pic = art.for_event(event.title, r["name"], r["group_name"]) if event else None
             icon = f"<icon src={quoteattr(pic['thumb'])}/>" if pic else ""
             used_art = used_art or bool(pic)
-            blocks = dummy.programmes_for(r["name"], event, settings, window_start, dummy_end, config.DISPLAY_TZ)
+            end = None
+            final = False
+            if event:
+                # Real start and status from ESPN when the game matches; else the name's time and a
+                # per-league length (generous: cutting a game off is worse than running long).
+                teams = artwork.split_teams(event.title)
+                league = artwork.find_league(leagues, r["name"], r["group_name"])
+                game = schedule.find_game(league, teams, event.start) if (use_espn and teams and league) else None
+                start, end, final = schedule.timing(event.start, league, game, settings, now)
+                event = dataclasses.replace(event, start=start)
+                if game and (game.state == "in" or (game.state == "pre" and start - now < timedelta(hours=1))):
+                    live_games += 1
+            blocks = dummy.programmes_for(r["name"], event, settings, window_start, dummy_end, config.DISPLAY_TZ,
+                                          end=end, final=final)
             filled = 0
             for start, stop, title, desc in blocks:
                 for gap_start, gap_end in gaps:
@@ -340,6 +357,7 @@ def build_epg(conn: sqlite3.Connection, now: datetime | None = None) -> dict:
         "dummy_channels": len(rows) - with_real,
         "placeholder_replaced": replaced,
         "gaps_filled": gap_filled,
+        "live_games": live_games,
         "programmes": real,
         "dummy_programmes": dummies,
     }

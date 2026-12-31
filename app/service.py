@@ -113,8 +113,10 @@ async def _scheduler() -> None:
                 if lineup_due or epg_due:
                     await refresh_provider(p["id"], with_epg=epg_due)
             # The guide is time-based (dummy "Upcoming" blocks, rolling window),
-            # so rebuild it at least hourly even when nothing else changed.
-            if _due(last_build.get("built_at"), 1):
+            # so rebuild it at least hourly even when nothing else changed; every 10 minutes while a
+            # game ESPN knows about is on (or about to start), so it doesn't end in the guide too early.
+            every = 1 / 6 if last_build.get("live_games") else 1
+            if _due(last_build.get("built_at"), every):
                 request_rebuild()
         except Exception:
             log.exception("scheduled refresh failed")

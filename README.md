@@ -10,7 +10,14 @@ new event groups through automatically.
   links (live TV only).
 - **Connection warnings.** Set each provider's max connections; the dashboard shows how many are in use right now
   and can send a phone notification (Home Assistant, ntfy or Discord) when one is full.
-- **Matchup artwork.** Point CoalTV at a [game-thumbs](https://github.com/sethwv/game-thumbs) server and games in
+- **Real game times.** For two-team games whose league CoalTV recognizes (the league list on the Dummy EPG page:
+NFL, college football, NBA, NHL, MLB, the big soccer leagues...), CoalTV looks the game up on ESPN's public
+scoreboard. The guide uses ESPN's kickoff time, keeps the game on while ESPN says it's in progress (the guide is
+rebuilt every 10 minutes while a game is on), and shows "Ended" only once ESPN says it's final. Games ESPN doesn't
+have use the time in the name and a typical length for their league, with no "Ended". The name tester shows the
+ESPN match and its live status. Turn it off on the Dummy EPG page.
+
+**Matchup artwork.** Point CoalTV at a [game-thumbs](https://github.com/sethwv/game-thumbs) server and games in
   channel names get matchup pictures in the guide and, optionally, as the channel logo.
 - **Both providers in one link**, each labeled (`A | Sports`, `B | Sports`), with stable channel numbers.
 - **Direct stream links.** Apps play straight from the provider; nothing is proxied or re-streamed.
@@ -121,6 +128,7 @@ Code map:
 | `app/sync.py` | Applies a lineup: group rules, anchor logic, stable channel numbers |
 | `app/output.py` | Builds the merged M3U and XMLTV files |
 | `app/xtream_out.py` | Answers as an Xtream Codes server (live TV) |
+| `app/schedule.py` | Real start times and live status from ESPN's scoreboard |
 | `app/artwork.py` | Matchup pictures from game-thumbs for games in channel names |
 | `app/connections.py` | Checks connections in use per provider and sends warnings |
 | `app/dummy.py` | Reads events out of channel names; makes dummy guide blocks |

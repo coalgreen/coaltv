@@ -202,23 +202,33 @@ def fmt_local(dt: datetime, display_tz: str) -> str:
 
 
 def programmes_for(channel_name: str, event: Event | None, settings: dict, window_start: datetime,
-                   window_end: datetime, display_tz: str) -> list[tuple[datetime, datetime, str, str]]:
-    """Returns (start, stop, title, description) blocks covering the window."""
+                   window_end: datetime, display_tz: str, end: datetime | None = None,
+                   final: bool = False) -> list[tuple[datetime, datetime, str, str]]:
+    """Returns (start, stop, title, description) blocks covering the window.
+
+    `end` is when the event ends (default: its start plus the dummy length). "Ended: <event>" is shown only
+    when `final` says it's known to be over (ESPN); otherwise the channel's plain name follows the event."""
     out = []
     if event is not None:
         duration = timedelta(minutes=int(settings.get("dummy_duration_min") or 180))
-        start, end = event.start, event.start + duration
+        start = event.start
+        end = end or event.start + duration
         when = fmt_local(start, display_tz)
         if start > window_start:
             out.append((window_start, min(start, window_end), f"Upcoming: {event.title}", f"Starts {when}"))
         if start < window_end and end > window_start:
             out.append((max(start, window_start), min(end, window_end), event.title, f"{channel_name} - {when}"))
         if end < window_end:
-            # After the game: the channel's plain name ("NCAAF 03"). Event channels get reused for the next
-            # game, so the guide doesn't claim anything about this one once it's over.
+            cursor = max(end, window_start)
+            if final:
+                # Known to be over: "Ended" for a few hours (event channels get reused for the next game).
+                ended_until = min(end + timedelta(hours=float(settings.get("dummy_ended_hours") or 3)), window_end)
+                if ended_until > window_start:
+                    out.append((max(end, window_start), ended_until, f"Ended: {event.title}", f"Started {when}"))
+                cursor = max(ended_until, window_start)
+            # Then the channel's plain name ("NCAAF 03") until its next game is in the name.
             block = timedelta(minutes=max(15, int(settings.get("dummy_fallback_block_min") or 120)))
             filler = base_name(channel_name, settings.get("dummy_title_cleanup") or "")
-            cursor = max(end, window_start)
             while cursor < window_end:
                 out.append((cursor, min(cursor + block, window_end), filler, "Nothing listed for this channel yet"))
                 cursor += block

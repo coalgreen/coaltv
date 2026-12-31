@@ -149,6 +149,8 @@ DEFAULT_SETTINGS = {
     # Matchup artwork from a game-thumbs server: its address (blank = off), whether event channels also get
     # the matchup as their logo, and which words in a channel or group name mean which league.
     "gamethumbs_url": "",
+    # Look up two-team games on ESPN's scoreboard for their real start and live status.
+    "espn_status": "1",
     "gamethumbs_logos": "1",
     "gamethumbs_leagues": DEFAULT_LEAGUES,
     "epg_placeholder_titles": "No Event, No Event Today, No Events, No Event Scheduled, No Program, No Programme, "
