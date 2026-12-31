@@ -24,7 +24,8 @@ CREATE TABLE IF NOT EXISTS providers (
     last_epg_refresh TEXT,
     last_error TEXT,
     created_at TEXT,
-    max_connections INTEGER
+    max_connections INTEGER,
+    last_epg_error TEXT
 );
 
 CREATE TABLE IF NOT EXISTS groups (
@@ -248,6 +249,8 @@ def _migrate(conn: sqlite3.Connection) -> None:
     pcols = {r["name"] for r in conn.execute("PRAGMA table_info(providers)")}
     if "max_connections" not in pcols:
         conn.execute("ALTER TABLE providers ADD COLUMN max_connections INTEGER")
+    if "last_epg_error" not in pcols:
+        conn.execute("ALTER TABLE providers ADD COLUMN last_epg_error TEXT")
 
 
 def get_settings(conn: sqlite3.Connection) -> dict:

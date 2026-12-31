@@ -12,6 +12,7 @@
     <nav>
       <a href="/" class="{{ 'on' if request.url.path == '/' }}">Dashboard</a>
       <a href="/dummy" class="{{ 'on' if request.url.path.startswith('/dummy') }}">Dummy EPG</a>
+      <a href="/games" class="{{ 'on' if request.url.path.startswith('/games') }}">Games</a>
       <a href="/guide-check" class="{{ 'on' if request.url.path.startswith('/guide-check') }}">Guide check</a>
       <a href="/settings" class="{{ 'on' if request.url.path.startswith('/settings') }}">Settings</a>
     </nav>

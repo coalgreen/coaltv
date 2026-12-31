@@ -134,10 +134,13 @@ async def dashboard(request: Request):
         ).fetchall()
         events = conn.execute("SELECT * FROM events ORDER BY id DESC LIMIT 25").fetchall()
         out_count = len(output.output_channels(conn))
+    epg_hours = float(settings.get("epg_hours") or 12)
+    guide = {p["id"]: service.guide_status(p, epg_hours) for p in providers}
+    stale = [p for p in providers if p["enabled"] and guide[p["id"]]["level"] != "ok"]
     return render(
         request, "dashboard.html",
         providers=providers, events=events, urls=output_urls(request, settings["output_token"]),
-        out_count=out_count, build=service.last_build,
+        out_count=out_count, build=service.last_build, guide=guide, stale=stale,
     )
 
 
@@ -254,6 +257,20 @@ async def provider_refresh(pid: int):
     return RedirectResponse(f"/providers/{pid}/groups?refreshing=1", status_code=303)
 
 
+@app.post("/api/providers/{pid}/download-guide")
+async def provider_download_guide(pid: int):
+    """Lineup and guide, now. Waits for it (guides can take a minute) so the page can say how it went."""
+    try:
+        result = await asyncio.wait_for(service.refresh_provider(pid, with_epg=True), timeout=240)
+    except asyncio.TimeoutError:
+        return {"ok": True, "pending": True, "message": "Still downloading; check back in a minute"}
+    error = result.get("error") or result.get("epg_error")
+    if error:
+        return {"ok": False, "error": error}
+    size = result.get("epg_bytes") or 0
+    return {"ok": True, "message": f"Guide downloaded ({size / 1e6:.1f} MB); the guide is being rebuilt"}
+
+
 @app.post("/api/providers/test")
 async def provider_test(request: Request):
     data = await request.json()
@@ -348,6 +365,37 @@ async def group_channels(gid: int):
             (g["provider_id"], g["category_id"]),
         ).fetchall()
     return [dict(r) for r in rows]
+
+
+@app.get("/games", response_class=HTMLResponse)
+async def games_page(request: Request):
+    with db() as conn:
+        token = get_settings(conn)["output_token"]
+    now = datetime.now(timezone.utc)
+    games = []
+    for g in service.last_build.get("games") or []:
+        start, end = datetime.fromisoformat(g["start"]), datetime.fromisoformat(g["end"])
+        if g["state"] == "in" or (g["state"] is None and start <= now < end):
+            when = "live"
+        elif g["final"] or g["state"] == "post" or end <= now:
+            when = "done"
+        else:
+            when = "upcoming"
+        games.append(dict(g, when=when, thumb=artwork.fill(g["thumb"], f"/out/{token}/art") if g["thumb"] else None))
+    order = {"live": 0, "upcoming": 1, "done": 2}
+    games.sort(key=lambda g: (order[g["when"]], g["start"] if g["when"] != "done" else "~" + g["start"]))
+    games = [g for g in games if not (g["when"] == "done" and
+                                      now - datetime.fromisoformat(g["end"]) > timedelta(hours=12))]
+    counts = {k: sum(1 for g in games if g["when"] == k) for k in order}
+    unmatched = sum(1 for g in games if g["title_from"] != "espn")
+    return render(request, "games.html", games=games, counts=counts, unmatched=unmatched,
+                  built_at=service.last_build.get("built_at"))
+
+
+@app.post("/api/rebuild")
+async def api_rebuild():
+    await asyncio.to_thread(service.rebuild_now)
+    return {"ok": True}
 
 
 @app.get("/guide-check", response_class=HTMLResponse)

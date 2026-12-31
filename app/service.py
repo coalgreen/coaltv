@@ -50,11 +50,13 @@ async def refresh_provider(pid: int, with_epg: bool = True) -> dict:
                 size = await download_epg(provider, config.EPG_DIR / f"{pid}.xml")
                 result["epg_bytes"] = size
                 with db() as conn:
-                    conn.execute("UPDATE providers SET last_epg_refresh=? WHERE id=?", (now_iso(), pid))
+                    conn.execute("UPDATE providers SET last_epg_refresh=?, last_epg_error=NULL WHERE id=?",
+                                 (now_iso(), pid))
             except XtreamError as exc:
                 result["epg_error"] = str(exc)
                 with db() as conn:
-                    log_event(conn, "error", f"{provider['name']}: {exc}", pid)
+                    conn.execute("UPDATE providers SET last_epg_error=? WHERE id=?", (str(exc), pid))
+                    log_event(conn, "error", f"{provider['name']}: guide download failed: {exc}", pid)
 
     request_rebuild()
     return result
@@ -65,6 +67,30 @@ async def refresh_all() -> None:
         ids = [r["id"] for r in conn.execute("SELECT id FROM providers WHERE enabled=1 ORDER BY sort_order, id")]
     for pid in ids:
         await refresh_provider(pid, with_epg=True)
+
+
+def guide_status(provider, epg_hours: float, now: datetime | None = None) -> dict:
+    """How fresh CoalTV's copy of a provider's guide is.
+
+    level: "ok", "old" (older than the download interval allows; event entries may be missing) or "failed"
+    (the last download failed, or there has never been one)."""
+    now = now or datetime.now(timezone.utc)
+    p = dict(provider)
+    error = p.get("last_epg_error")
+    last = _parse(p.get("last_epg_refresh"))
+    age_h = (now - last).total_seconds() / 3600 if last else None
+    allowed = max(epg_hours * 1.5, epg_hours + 1)
+    if error:
+        level, text = "failed", f"The last guide download failed: {error}"
+    elif last is None:
+        level, text = "failed", "The guide hasn't been downloaded yet"
+    elif age_h > allowed:
+        level, text = "old", (f"The guide copy is {age_h:.0f} hours old (downloads are set to every "
+                              f"{epg_hours:g} hours), so recent changes like tonight's games may be missing")
+    else:
+        level, text = "ok", ""
+    return {"level": level, "text": text, "age_hours": round(age_h, 1) if age_h is not None else None,
+            "downloaded": p.get("last_epg_refresh")}
 
 
 def rebuild_now() -> dict:

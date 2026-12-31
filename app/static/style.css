@@ -183,3 +183,20 @@ ul.plain { margin: .3rem 0; padding-left: 1.2rem; font-size: 14px; }
 .src { font-size: 11px; border-radius: 4px; padding: 0 .35rem; }
 .src-provider { background: #1f3a2a; color: #8fd6a8; }
 .src-coaltv { background: #2a2f45; color: #a9b8f5; }
+.banner { border-radius: 8px; padding: .6rem .8rem; margin: .4rem 0 .8rem; display: grid; gap: .4rem; }
+.banner.warn { background: #2e2512; border: 1px solid #5a4516; color: var(--text); }
+.stats .warn { color: var(--warn); }
+.stats .error { color: var(--bad); }
+.linkish { background: none; border: 0; color: var(--accent, #6ea8fe); cursor: pointer; padding: 0; font: inherit; }
+.linkish:hover { text-decoration: underline; }
+.games { display: grid; gap: .5rem; margin: .8rem 0 0; padding: 0; }
+.game { display: grid; grid-template-columns: 96px 1fr auto; gap: .8rem; align-items: center; background: var(--panel-2);
+  border: 1px solid var(--line); border-radius: 9px; padding: .5rem .7rem; }
+.game-live { border-color: #3d5a3a; }
+.game-done { opacity: .7; }
+.game-art { width: 96px; height: 54px; object-fit: cover; border-radius: 6px; background: #20252f; }
+.game-title { font-weight: 600; }
+.game-src { text-align: right; display: grid; gap: .2rem; justify-items: end; }
+.tag.live { background: #3d1e1e; color: #ff8a8a; }
+.src-espn { background: #2a2342; color: #c6b3ff; }
+@media (max-width: 700px) { .game { grid-template-columns: 1fr; } .game-art { display: none; } .game-src { justify-items: start; text-align: left; } }

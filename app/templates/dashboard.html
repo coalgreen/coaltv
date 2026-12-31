@@ -52,6 +52,12 @@
   {% if not providers %}
     <p>No providers yet. Add your first Xtream provider to get started.</p>
   {% endif %}
+  {% if stale %}
+  <div class="banner warn small">
+    {% for p in stale %}<div><b>{{ p.name }}:</b> {{ guide[p.id].text }}.
+      <button class="btn small" type="button" data-guide="{{ p.id }}">Download guide now</button></div>{% endfor %}
+  </div>
+  {% endif %}
   <div class="providers">
   {% for p in providers %}
     <div class="provider {{ 'off' if not p.enabled }}">
@@ -71,7 +77,9 @@
         <span><b>{{ p.groups_on }}</b> / {{ p.groups_total }} groups shown</span>
         <span>Anchor: <b>{{ p.anchor_name or 'not set' }}</b></span>
         <span>Lineup: {{ p.last_refresh|ago }}</span>
-        <span>Guide: {{ p.last_epg_refresh|ago }}</span>
+        <span class="{{ 'warn' if guide[p.id].level == 'old' else ('error' if guide[p.id].level == 'failed' else '') }}"
+          title="{{ guide[p.id].text }}">Guide: {{ p.last_epg_refresh|ago }}{% if guide[p.id].level == 'failed' %} (failed){% elif guide[p.id].level == 'old' %} (old){% endif %}</span>
+        <button class="linkish small" type="button" data-guide="{{ p.id }}">download now</button>
       </div>
       {% if p.last_error %}<p class="error small">Last error: {{ p.last_error }}</p>{% endif %}
     </div>
@@ -89,4 +97,5 @@
   </ul>
 </section>
 {% endblock %}
-{% block scripts %}<script src="/static/connections.js?v={{ version|urlencode }}"></script>{% endblock %}
+{% block scripts %}<script src="/static/connections.js?v={{ version|urlencode }}"></script>
+<script src="/static/guide-download.js?v={{ version|urlencode }}"></script>{% endblock %}

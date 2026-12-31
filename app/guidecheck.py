@@ -9,6 +9,7 @@ from datetime import datetime, timedelta, timezone
 
 from . import artwork, config, dummy, eventguide, output, schedule, xtream_out
 from .db import get_settings
+from .service import guide_status
 
 BEFORE, AFTER = timedelta(hours=6), timedelta(hours=24)
 
@@ -71,7 +72,8 @@ def _iso(t: datetime | None) -> str | None:
 def check(conn: sqlite3.Connection, channel_id: int, now: datetime | None = None) -> dict | None:
     now = now or datetime.now(timezone.utc)
     r = conn.execute(
-        "SELECT c.*, p.label, p.name AS provider_name, p.last_epg_refresh, g.name AS group_name, g.enabled AS group_on"
+        "SELECT c.*, p.label, p.name AS provider_name, p.last_epg_refresh, p.last_epg_error,"
+        " g.name AS group_name, g.enabled AS group_on"
         " FROM channels c JOIN providers p ON p.id = c.provider_id"
         " LEFT JOIN groups g ON g.provider_id = c.provider_id AND g.category_id = c.category_id"
         " WHERE c.id = ?", (channel_id,)).fetchone()
@@ -183,6 +185,8 @@ def check(conn: sqlite3.Connection, channel_id: int, now: datetime | None = None
         "id": r["id"], "name": r["name"], "provider_name": r["label"] or r["provider_name"], "group": r["group_name"],
         "shown": shown, "guide_id": tid, "provider_guide_id": r["epg_channel_id"] or None,
         "provider_guide_downloaded": r["last_epg_refresh"],
+        "provider_id": r["provider_id"],
+        "guide_status": guide_status(r, float(settings.get("epg_hours") or 12), now) if r["epg_channel_id"] else None,
         "provider": provider, "coaltv": coaltv, "event": ev, "espn": espn, "espn_note": espn_note,
         "verdict": verdict if shown else verdict + " (This channel is hidden, so it isn't in the guide.)",
         "now": _iso(now), "tz": config.DISPLAY_TZ,

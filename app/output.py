@@ -258,6 +258,7 @@ def build_epg(conn: sqlite3.Connection, now: datetime | None = None) -> dict:
     keep: set[str] = {tvg_id(r) for r in rows if tvg_id(r) in got and events[tvg_id(r)] is None}
     replaced = sum(1 for r in rows if tvg_id(r) in got and events[tvg_id(r)] is not None)
     event_sources = {"espn": 0, "provider": 0, "name": 0}
+    games: list[dict] = []            # every game channel and what was decided, for the Games page
 
     real = dummies = gap_filled = 0
     used_art = False
@@ -317,6 +318,13 @@ def build_epg(conn: sqlite3.Connection, now: datetime | None = None) -> dict:
                 end, final, desc = p.end, p.final, p.desc
                 event_sources[p.title_from] += 1
                 game = p.game
+                games.append({
+                    "channel_id": r["id"], "channel": r["name"], "group": r["group_name"], "provider": r["label"],
+                    "title": p.title, "start": p.start.isoformat(), "end": p.end.isoformat(), "final": p.final,
+                    "state": game.state if game else None, "detail": game.detail if game else "",
+                    "title_from": p.title_from, "timing_from": p.timing_from, "league": p.league,
+                    "thumb": pic["thumb"] if pic else None,
+                })
                 if game and (game.state == "in" or (game.state == "pre" and p.start - now < timedelta(hours=1))):
                     live_games += 1
             blocks = dummy.programmes_for(r["name"], event, settings, window_start, dummy_end, config.DISPLAY_TZ,
@@ -360,6 +368,7 @@ def build_epg(conn: sqlite3.Connection, now: datetime | None = None) -> dict:
         "dummy_channels": len(rows) - with_real,
         "placeholder_replaced": replaced,
         "event_titles": event_sources,
+        "games": sorted(games, key=lambda g: g["start"]),
         "gaps_filled": gap_filled,
         "live_games": live_games,
         "programmes": real,

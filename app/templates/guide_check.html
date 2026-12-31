@@ -15,6 +15,8 @@
     <button class="btn small" id="gc-refresh" type="button">Check again</button>
   </div>
   <p class="small muted" id="gc-meta"></p>
+  <div class="banner warn small" id="gc-stale" hidden><span id="gc-stale-text"></span>
+    <button class="btn small" type="button" id="gc-download">Download guide now</button></div>
   <p class="gc-verdict" id="gc-verdict"></p>
   <div class="small" id="gc-event"></div>
   <div class="gc-cols">
@@ -33,6 +35,7 @@
 </section>
 {% endblock %}
 {% block scripts %}
+<script src="/static/guide-download.js?v={{ version|urlencode }}"></script>
 <script>
 (function () {
   const q = document.getElementById('gc-q');
@@ -85,6 +88,12 @@
       (d.provider_guide_id ? ` (provider's: ${d.provider_guide_id})` : ' (provider gives none)') +
       (d.provider_guide_downloaded ? ` · provider guide downloaded ${fmt(d.provider_guide_downloaded)}` : '');
     document.getElementById('gc-verdict').textContent = d.verdict;
+    const st = d.guide_status, banner = document.getElementById('gc-stale');
+    banner.hidden = !st || st.level === 'ok';
+    if (st && st.level !== 'ok') {
+      document.getElementById('gc-stale-text').textContent = st.text + '. ';
+      document.getElementById('gc-download').dataset.guide = d.provider_id;
+    }
     let ev = '';
     if (d.event) ev += `<div>Game in the name: <b>${esc(d.event.title)}</b> at ${esc(fmt(d.event.start))} <span class="muted">(${esc(d.event.rule)})</span></div>`;
     if (d.espn) ev += `<div>ESPN: ${esc(d.espn.name)} · kickoff ${esc(fmt(d.espn.start))} · <b>${esc(d.espn.status)}</b></div>`;
@@ -95,6 +104,7 @@
     document.getElementById('gc-ours').innerHTML = table(d.coaltv, d.now, 'ours');
   }
   document.getElementById('gc-refresh').addEventListener('click', () => current && show(current));
+  document.addEventListener('guide-downloaded', () => current && setTimeout(() => show(current), 3000));
 
   const ch = new URLSearchParams(location.search).get('ch');
   if (ch) show(ch);

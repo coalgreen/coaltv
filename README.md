@@ -102,6 +102,12 @@ so they only need to reach CoalTV, and pages opened over https don't block them;
 game-thumbs once and keeps a copy in `data/art` for two weeks. Channels without a game, or without a league keyword, keep their normal logo,
 and if game-thumbs doesn't answer when the guide is built, nothing changes. The name tester shows the pictures.
 
+**Games page.** Every channel with a game in its name, grouped live / upcoming / finished, with ESPN's live status,
+where its title and times came from (ESPN, the provider's guide, or the name only) and a "Not on ESPN" filter.
+
+**Stale guide warnings.** The dashboard and Guide check warn when a provider's guide copy is older than the download
+interval allows or its last download failed, with a *Download guide now* button.
+
 **Guide check.** The Guide check page (also a "check guide" link on each channel in a group's channel list) shows,
 for one channel, the provider's guide next to exactly what CoalTV sends, from 6 hours ago to 24 hours ahead. Each
 CoalTV entry is marked as coming from the provider or made by CoalTV; provider entries with blank titles, no end
