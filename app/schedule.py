@@ -52,6 +52,7 @@ LENGTH = {
     "seriea": 120, "ligue1": 120, "uefa": 120,
 }
 STILL_ON = timedelta(hours=1)        # a live game's block runs at least this long past "now"
+FALLBACK = timedelta(hours=6)        # length when ESPN can't confirm the game: long rather than cut off
 EASTERN = ZoneInfo("America/New_York")   # ESPN's scoreboard days are US Eastern days
 
 
@@ -198,17 +199,25 @@ def find_game(league: str, teams: tuple[str, str], around: datetime) -> Game | N
 
 # ------------------------------------------------------------------ timing ----
 
+def fallback_length(settings: dict) -> timedelta:
+    """For events ESPN can't confirm: 6 hours, or the Dummy EPG page's event length if that's longer."""
+    return max(FALLBACK, timedelta(minutes=int(settings.get("dummy_duration_min") or 0)))
+
+
 def game_length(league: str | None, settings: dict) -> timedelta:
-    default = int(settings.get("dummy_duration_min") or 180)
-    return timedelta(minutes=max(default, LENGTH.get(league or "", 0)))
+    """Expected length of a game ESPN knows about (it keeps a live game going past this anyway)."""
+    if league in LENGTH:
+        return timedelta(minutes=LENGTH[league])
+    return fallback_length(settings)
 
 
 def timing(event_start: datetime, league: str | None, game: Game | None, settings: dict,
            now: datetime) -> tuple[datetime, datetime, bool]:
     """(start, end, final) for the guide. `final` means ESPN says it's over, so "Ended" can be shown."""
-    length = game_length(league, settings)
     if game is None:
-        return event_start, event_start + length, False
+        # No ESPN match (or ESPN down, or not a league it covers): the name's time and a long block.
+        return event_start, event_start + max(fallback_length(settings), game_length(league, settings)), False
+    length = game_length(league, settings)
     start = game.start
     if game.completed or game.state == "post":
         # Over. When it ended exactly isn't in the scoreboard: if we're still inside the expected length,

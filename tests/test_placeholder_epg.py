@@ -163,7 +163,9 @@ def test_undrawable_provider_entries_dont_count(env, tmp_path):  # noqa: F811
             (5, 1, "NCAAF 05: Texas vs Oregon @ 30 Dec 07:00 PM ET", "n5")]))
         output.build_epg(conn, now=now)
     tree = ET.parse(tmp_path / "out" / "epg.xml")
-    assert _at(tree, "p1.2", now) == "NCAAF 02"                                            # game over: plain name
+    # No ESPN here: the name's 1:00 PM (Phoenix) plus the 6-hour fallback, then the plain name.
+    assert _at(tree, "p1.2", now) == "Penn State vs. #24 Kentucky"
+    assert _at(tree, "p1.2", now + timedelta(minutes=30)) == "NCAAF 02"
     assert _at(tree, "p1.3", now) == "College Football Playoff: No. 7 Miami vs. No. 2 Utah"
     assert _at(tree, "p1.5", now) == "Bowl Game: Texas at Oregon"                           # provider's own
     assert _at(tree, "p1.5", now + timedelta(hours=3)) is not None                          # and filled after

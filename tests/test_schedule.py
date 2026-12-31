@@ -70,9 +70,13 @@ def test_timing():
     assert start == s and end == now + timedelta(hours=1) and not final
     done = Game(s, "post", True, "Final", "", "2")
     assert timing(named, "ncaaf", done, {}, s + timedelta(hours=2))[1:] == (s + timedelta(hours=2), True)
-    start, end, final = timing(named, "ncaaf", None, {}, now)                 # no ESPN: name time + 4 h
-    assert (start, end - start, final) == (named, timedelta(hours=4), False)
-    assert timing(named, None, None, {"dummy_duration_min": "180"}, now)[1] - named == timedelta(hours=3)
+    start, end, final = timing(named, "ncaaf", None, {}, now)                 # no ESPN: name time + 6 h
+    assert (start, end - start, final) == (named, timedelta(hours=6), False)
+    assert timing(named, None, None, {"dummy_duration_min": "180"}, now)[1] - named == timedelta(hours=6)
+    assert timing(named, None, None, {"dummy_duration_min": "480"}, now)[1] - named == timedelta(hours=8)
+    # Matched but not started yet: the league's typical length (ESPN extends it once it's live).
+    pre = Game(s, "pre", False, "Scheduled", "", "2")
+    assert timing(named, "ncaaf", pre, {}, s - timedelta(hours=2))[1] - s == timedelta(hours=4)
 
 
 def _at(tree, channel, when):
@@ -99,8 +103,9 @@ def test_guide_follows_espn(env, tmp_path, espn):  # noqa: F811
     assert _at(tree, "p1.3", now + timedelta(minutes=55)) == game3           # kept on past now
     assert _at(tree, "p1.3", datetime(2026, 12, 31, 0, 0, tzinfo=timezone.utc)).startswith("Upcoming")  # ESPN kickoff 00:30Z
     assert _at(tree, "p1.2", now) == "Ended: Penn State vs. #24 Kentucky"     # ESPN says final
-    # Not on ESPN: name time (7 PM ET = 00:00Z) + 4 h for college football, and no "Ended" after.
-    assert _at(tree, "p1.9", datetime(2026, 12, 31, 3, 50, tzinfo=timezone.utc)) == "Texas vs Oregon"
+    # Not on ESPN: name time (7 PM ET = 00:00Z) + 6 h, and no "Ended" after.
+    assert _at(tree, "p1.9", datetime(2026, 12, 31, 5, 50, tzinfo=timezone.utc)) == "Texas vs Oregon"
+    assert _at(tree, "p1.9", datetime(2026, 12, 31, 6, 10, tzinfo=timezone.utc)) == "NCAAF 09"
     titles9 = {p.findtext("title") for p in tree.findall("programme") if p.get("channel") == "p1.9"}
     assert not any(t.startswith("Ended") for t in titles9)
     assert stats["live_games"] == 1

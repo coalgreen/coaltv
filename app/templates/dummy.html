@@ -45,7 +45,8 @@
   <form method="post" action="/dummy/settings" class="grid-form">
     <label>Source timezone <input name="dummy_source_tz" value="{{ settings.dummy_source_tz }}">
       <span class="hint">The timezone your provider writes times in. Usually America/New_York.</span></label>
-    <label>Event length (minutes) <input name="dummy_duration_min" type="number" min="15" value="{{ settings.dummy_duration_min }}"></label>
+    <label>Event length (minutes) <input name="dummy_duration_min" type="number" min="15" value="{{ settings.dummy_duration_min }}">
+      <span class="hint">For events ESPN can't confirm. At least 6 hours is used either way, so a game isn't cut off.</span></label>
     <label>Title cleanup (regex) <input name="dummy_title_cleanup" value="{{ settings.dummy_title_cleanup }}" class="mono">
       <span class="hint">Removed from the start of titles, e.g. "PPV 01: ".</span></label>
     <label>Days of dummy guide <input name="dummy_days" type="number" min="1" max="7" value="{{ settings.dummy_days }}"></label>
@@ -59,8 +60,8 @@
     <label class="check"><input type="checkbox" name="espn_status" value="1" {{ 'checked' if settings.espn_status == '1' }}>
       Look up two-team games on ESPN for their real start time and live status</label>
     <p class="hint">Games stay in the guide while ESPN says they're on, and show "Ended" only once ESPN says they're
-      final. Uses the league list below. Games ESPN doesn't have get a typical length for their league
-      (college football 4 h, NFL 3.5 h, NBA 2.75 h, ...) and no "Ended".</p>
+      final. Uses the league list below. Games ESPN doesn't have (or when ESPN doesn't answer) run 6 hours from the
+      time in the name, with no "Ended".</p>
     <h3 class="sub">Matchup artwork</h3>
     <label>game-thumbs address <input name="gamethumbs_url" value="{{ settings.gamethumbs_url }}" placeholder="http://10.0.0.5:3000 (blank = off)" autocomplete="off">
       <span class="hint">For events with two teams in the name, the guide gets a matchup picture from your
