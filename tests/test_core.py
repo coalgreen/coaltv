@@ -115,7 +115,7 @@ def test_outputs(env, tmp_path):
     (tmp_path / "epg").mkdir(exist_ok=True)
     (tmp_path / "epg" / "1.xml").write_text(
         '<?xml version="1.0"?><tv><channel id="ESPN.us"><display-name>ESPN</display-name></channel>'
-        f'<programme start="{now.strftime(fmt)}" stop="{now.strftime(fmt)}" channel="ESPN.us"><title>SC &amp; more</title></programme>'
+        f'<programme start="{now.strftime(fmt)}" stop="{(now + timedelta(hours=1)).strftime(fmt)}" channel="ESPN.us"><title>SC &amp; more</title></programme>'
         '<programme start="20200101000000 +0000" stop="20200101010000 +0000" channel="ESPN.us"><title>Old</title></programme>'
         "</tv>"
     )

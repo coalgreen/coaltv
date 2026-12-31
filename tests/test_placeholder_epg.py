@@ -111,7 +111,8 @@ def test_partial_provider_guide_is_filled(env, tmp_path):  # noqa: F811
                 e = datetime.strptime(p.get("stop"), "%Y%m%d%H%M%S %z")
                 if s <= when < e:
                     return p.findtext("title")
-    assert at("p1.1", NOW - timedelta(hours=8)) == "NFL RedZone Pregame"           # provider's own, kept
+    # The provider's guide is about last night, not the game in the name: the name wins all day.
+    assert at("p1.1", NOW - timedelta(hours=8)) == "Upcoming: NFL RedZone"
     assert at("p1.1", NOW + timedelta(hours=1)) == "Upcoming: NFL RedZone"           # filled from the name
     assert at("p1.12", NOW + timedelta(hours=1)) == "NO EVENT"                       # name-only filler
     assert at("p1.40", NOW + timedelta(hours=1)) == "Late Starter"                   # nothing on now: filled
@@ -128,3 +129,46 @@ def test_bracket_tags_dropped_from_titles(env):  # noqa: F811
     ev = parse_event("NFL Game Pass 11: [4K] Jacksonville Jaguars vs Dallas Cowboys @ Dec 27 04:25 PM ET",
                      rules, DEFAULT_SETTINGS, NOW)
     assert ev.title == "Jacksonville Jaguars vs Dallas Cowboys"
+
+
+def _at(tree, channel, when):
+    for p in tree.findall("programme"):
+        if p.get("channel") == channel:
+            s = datetime.strptime(p.get("start"), "%Y%m%d%H%M%S %z")
+            e = datetime.strptime(p.get("stop"), "%Y%m%d%H%M%S %z")
+            if s <= when < e:
+                return p.findtext("title")
+
+
+def test_game_in_name_beats_blank_or_unrelated_provider_guide(env, tmp_path):  # noqa: F811
+    """NCAAF 02/03 on Dec 30: blank stretches where the provider's guide was on top of the game."""
+    db, sync, output = env
+    fmt = "%Y%m%d%H%M%S +0000"
+    now = datetime(2026, 12, 31, 1, 40, tzinfo=timezone.utc)                 # Wed Dec 30, 6:40 PM Phoenix
+    t = lambda h: (now + timedelta(hours=h)).strftime(fmt)                   # noqa: E731
+    (tmp_path / "epg").mkdir(exist_ok=True)
+    (tmp_path / "epg" / "1.xml").write_text(
+        '<?xml version="1.0"?><tv>'
+        # 02: provider entries with an empty title over the game and after it
+        f'<programme start="{t(-6)}" stop="{t(0.33)}" channel="n2"><title></title></programme>'
+        # 03: provider entry with no stop, and one with a time format apps choke on
+        f'<programme start="{t(-2)}" channel="n3"><title>College Football</title></programme>'
+        f'<programme start="{t(-2)[:14]}" stop="{t(1)[:14]}" channel="n3"><title>  </title></programme>'
+        # 05: a real provider programme on at the game's start: kept
+        f'<programme start="{t(-3)}" stop="{t(1)}" channel="n5"><title>Bowl Game: Texas at Oregon</title></programme>'
+        "</tv>")
+    with db.db() as conn:
+        sync.apply_lineup(conn, provider(conn), cats("NCAAF"), streams([
+            (2, 1, "NCAAF 02: Penn State vs. #24 Kentucky @ 30 Dec 03:00 PM ET", "n2"),
+            (3, 1, "NCAAF 03: College Football Playoff: No. 7 Miami vs. No. 2 Utah @ 30 Dec 06:30 PM ET", "n3"),
+            (5, 1, "NCAAF 05: Texas vs Oregon @ 30 Dec 07:00 PM ET", "n5")]))
+        output.build_epg(conn, now=now)
+    tree = ET.parse(tmp_path / "out" / "epg.xml")
+    assert _at(tree, "p1.2", now) == "Ended: Penn State vs. #24 Kentucky"
+    assert _at(tree, "p1.3", now) == "College Football Playoff: No. 7 Miami vs. No. 2 Utah"
+    assert _at(tree, "p1.5", now) == "Bowl Game: Texas at Oregon"                           # provider's own
+    assert _at(tree, "p1.5", now + timedelta(hours=3)) is not None                          # and filled after
+    for p in tree.findall("programme"):                                                     # every entry drawable
+        s = datetime.strptime(p.get("start"), "%Y%m%d%H%M%S %z")
+        e = datetime.strptime(p.get("stop"), "%Y%m%d%H%M%S %z")
+        assert e > s and (p.findtext("title") or "").strip()

@@ -148,11 +148,14 @@ def _norm_title(title: str) -> str:
 
 def _copy_programmes(path, wanted: dict[str, list[str]], out, window_start, window_end, got: set[str],
                      placeholders: set[str] = frozenset(), real: set[str] | None = None,
-                     spans: dict[str, list] | None = None) -> int:
+                     spans: dict[str, list] | None = None, event_starts: dict | None = None,
+                     covers: set[str] | None = None) -> int:
     """Streams one provider's XMLTV, writing matching programmes re-pointed at our channel ids.
 
-    Each line written is "<our channel id>\t<programme xml>". Channels get added to `got`, and to `real`
-    when at least one programme has a title that isn't a placeholder like "No Event".
+    Each line written is "<our channel id>\t<programme xml>", with start/stop rewritten in the standard
+    format. Programmes without a usable time span are skipped. Channels get added to `got`; to `real`
+    when at least one programme has a title that isn't blank or a placeholder like "No Event"; and to
+    `covers` when such a programme is on at the start of the event in the channel's name (`event_starts`).
     """
     if not wanted or not path.exists():
         return 0
@@ -170,9 +173,13 @@ def _copy_programmes(path, wanted: dict[str, list[str]], out, window_start, wind
                     targets = wanted.get(ch) or lowered.get(ch.lower())
                     if targets:
                         start = _parse_xmltv_time(elem.get("start"))
-                        stop = _parse_xmltv_time(elem.get("stop")) or start
-                        if start and stop and stop >= window_start and start <= window_end:
-                            is_real = _norm_title(elem.findtext("title") or "") not in placeholders
+                        stop = _parse_xmltv_time(elem.get("stop"))
+                        # No end time, or an end before the start: nothing an app can draw.
+                        if start and stop and stop > start and stop >= window_start and start <= window_end:
+                            title = _norm_title(elem.findtext("title") or "")
+                            is_real = bool(title) and title not in placeholders
+                            elem.set("start", _xmltv_time(start))
+                            elem.set("stop", _xmltv_time(stop))
                             for tid in targets:
                                 elem.set("channel", tid)
                                 xml = ET.tostring(elem, encoding="unicode").strip().replace("\n", " ")
@@ -180,6 +187,10 @@ def _copy_programmes(path, wanted: dict[str, list[str]], out, window_start, wind
                                 got.add(tid)
                                 if is_real and real is not None:
                                     real.add(tid)
+                                if is_real and covers is not None and event_starts:
+                                    ev_start = event_starts.get(tid)
+                                    if ev_start is not None and start <= ev_start < stop:
+                                        covers.add(tid)
                                 if spans is not None:
                                     span = spans.setdefault(tid, [start, stop])
                                     span[0], span[1] = min(span[0], start), max(span[1], stop)
@@ -213,30 +224,32 @@ def build_epg(conn: sqlite3.Connection, now: datetime | None = None) -> dict:
     staged = config.OUT_DIR / (EPG_FILE + ".programmes.tmp")
     placeholders = placeholder_set(settings.get("epg_placeholder_titles", ""))
     art = artwork.Artwork(settings, rules)
+    events: dict[str, dummy.Event | None] = {tvg_id(r): dummy.parse_event(r["name"], rules, settings, now)
+                                             for r in rows}
+    event_starts = {tid: ev.start for tid, ev in events.items() if ev}
     got: set[str] = set()
     has_real: set[str] = set()
+    covers: set[str] = set()          # channels whose provider guide has a real programme at the named event
     spans: dict[str, list] = {}       # first start / last stop of each channel's provider guide
     with open(staged, "w", encoding="utf-8") as stage:
         for pid, mapping in wanted.items():
             _copy_programmes(config.EPG_DIR / f"{pid}.xml", mapping, stage, window_start, window_end, got,
-                             placeholders, has_real, spans)
+                             placeholders, has_real, spans, event_starts, covers)
 
-    # Which channels keep the provider's guide: any with a real title, and placeholder-only ones
-    # ("No Event Today") whose name has no event to show instead.
-    events: dict[str, dummy.Event | None] = {}
+    # Which channels keep the provider's guide:
+    # - a game and time in the name: only if the provider's guide has a real programme at that time
+    #   (otherwise its guide is about some other day's game, blank, or "No Event"), else the name wins;
+    # - no event in the name: any provider guide, even placeholders like "NO EVENT".
     keep: set[str] = set()
     replaced = 0
     for r in rows:
         tid = tvg_id(r)
-        events[tid] = dummy.parse_event(r["name"], rules, settings, now)
-        if tid in has_real:
-            keep.add(tid)
+        if tid not in got:
             continue
-        if tid in got:
-            if events[tid] is None:
-                keep.add(tid)
-            else:
-                replaced += 1
+        if events[tid] is None or tid in covers:
+            keep.add(tid)
+        else:
+            replaced += 1
 
     real = dummies = gap_filled = 0
     used_art = False
