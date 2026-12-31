@@ -10,7 +10,19 @@ import sqlite3
 import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from xml.sax.saxutils import escape, quoteattr
+from xml.sax.saxutils import escape as _escape, quoteattr as _quoteattr
+
+# Characters XML 1.0 doesn't allow at all, even escaped (control characters, lone surrogates, U+FFFE/FFFF).
+# One of them in a channel name, a provider's text or ESPN's would make the whole guide unreadable.
+_NOT_XML = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")
+
+
+def escape(text) -> str:
+    return _escape(_NOT_XML.sub("", str(text or "")))
+
+
+def quoteattr(text) -> str:
+    return _quoteattr(_NOT_XML.sub("", str(text or "")))
 
 from . import artwork, config, dummy, eventguide, schedule
 from .db import get_settings

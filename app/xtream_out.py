@@ -7,6 +7,7 @@ provider's own link, so nothing is proxied.
 """
 import base64
 import secrets
+import logging
 import sqlite3
 import threading
 import xml.etree.ElementTree as ET
@@ -17,6 +18,8 @@ from zoneinfo import ZoneInfo
 from . import artwork, config, output
 from .db import get_settings
 from .xtream import stream_url
+
+log = logging.getLogger(__name__)
 
 USERNAME_HINT = "coaltv"
 MAX_CONNECTIONS = "10"  # CoalTV doesn't limit connections; the providers do.
@@ -154,25 +157,32 @@ def _guide_index() -> dict[str, list[tuple]]:
         if _index["mtime"] == mtime:
             return _index["by_channel"]
         by_channel: dict[str, list[tuple]] = {}
-        context = ET.iterparse(path, events=("start", "end"))
-        _, root = next(context)
-        for event, elem in context:
-            if event != "end" or elem.tag not in ("programme", "channel"):
-                continue
-            if elem.tag == "channel":
-                root.clear()
-                continue
-            start = output._parse_xmltv_time(elem.get("start"))
-            stop = output._parse_xmltv_time(elem.get("stop")) or start
-            if start:
-                by_channel.setdefault(elem.get("channel") or "", []).append(
-                    (int(start.timestamp()), int(stop.timestamp()),
-                     elem.findtext("title") or "", elem.findtext("desc") or ""))
-            root.clear()
+        try:
+            _read_guide(path, by_channel)
+        except (ET.ParseError, StopIteration) as exc:   # keep what was read before the bad spot
+            log.warning("guide %s unreadable (%s): guide data for some channels is missing", path, exc)
         for progs in by_channel.values():
             progs.sort()
         _index.update(mtime=mtime, by_channel=by_channel)
         return by_channel
+
+
+def _read_guide(path, by_channel: dict) -> None:
+    context = ET.iterparse(path, events=("start", "end"))
+    _, root = next(context)
+    for event, elem in context:
+        if event != "end" or elem.tag not in ("programme", "channel"):
+            continue
+        if elem.tag == "channel":
+            root.clear()
+            continue
+        start = output._parse_xmltv_time(elem.get("start"))
+        stop = output._parse_xmltv_time(elem.get("stop")) or start
+        if start:
+            by_channel.setdefault(elem.get("channel") or "", []).append(
+                (int(start.timestamp()), int(stop.timestamp()),
+                 elem.findtext("title") or "", elem.findtext("desc") or ""))
+        root.clear()
 
 
 def _b64(s: str) -> str:
