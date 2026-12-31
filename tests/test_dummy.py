@@ -108,3 +108,23 @@ def test_after_the_game_plain_name():
     assert base_name("PPV 01: UFC 300 12/21 7PM ET", DEFAULT_SETTINGS["dummy_title_cleanup"]) == "PPV 01"
     assert base_name("US: NFL Game Pass 03: X vs Y", DEFAULT_SETTINGS["dummy_title_cleanup"]) == "NFL Game Pass 03"
     assert base_name("UFC 300 7PM ET", DEFAULT_SETTINGS["dummy_title_cleanup"]) == "No event scheduled"
+
+
+@pytest.mark.parametrize("name,title,when", [
+    # Wed Dec 30, 8:34 PM Phoenix (Wed 10:34 PM ET)
+    ("NFL | 02 - SAT 4:30pm Commanders at Jaguars", "Commanders at Jaguars", "Sat Jan 2, 2:30 PM MST"),
+    ("NFL | 05 - SUN 1:00pm Colts at Browns", "Colts at Browns", "Sun Jan 3, 11:00 AM MST"),
+    ("NFL | 01 - Thursday 8:15pm Ravens at Bengals", "Ravens at Bengals", "Thu Dec 31, 6:15 PM MST"),
+    ("NBA 04 - Wed 10:30pm Lakers at Suns", "Lakers at Suns", "Wed Dec 30, 8:30 PM MST"),      # today
+    ("NFL | 09 - MON 8:15pm Bills at Patriots", "Bills at Patriots", "Mon Dec 28, 6:15 PM MST"),  # 2 days back
+    ("Sun Belt Championship 7PM ET", "Sun Belt Championship", None),                      # not a weekday
+])
+def test_weekday_before_time(name, title, when):
+    from app.dummy import fmt_local
+    now = datetime(2026, 12, 31, 3, 34, tzinfo=timezone.utc)
+    ev = parse_event(name, RULES, DEFAULT_SETTINGS, now)
+    assert ev.title == title
+    if when:
+        assert fmt_local(ev.start, "America/Phoenix") == when
+    else:
+        assert ev.start.astimezone(timezone.utc).date().isoformat() in ("2026-12-31", "2027-01-01")

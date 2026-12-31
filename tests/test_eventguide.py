@@ -146,3 +146,27 @@ def test_guide_check_explains_game_channels(env, tmp_path, espn):  # noqa: F811
     assert "used for this game" in flags["No. 7 Miami vs. No. 2 Utah"]
     assert "used for this game" not in flags["Signing Off"]
     assert d["espn"]["status"] == "5:34 - 3rd Quarter"
+
+
+def test_nfl_backup_channel_with_weekday(monkeypatch):
+    """'NFL | 02 - SAT 4:30pm Commanders at Jaguars' on Wed night: Saturday's ESPN game."""
+    from app import artwork, eventguide, schedule
+    from app.db import DEFAULT_LEAGUES, DEFAULT_RULES, DEFAULT_SETTINGS
+    from app.dummy import parse_event
+    jax = {"id": "401873150", "date": "2027-01-02T21:30Z", "name": "Washington Commanders at Jacksonville Jaguars",
+           "status": {"type": {"state": "pre", "completed": False, "detail": "Sat, January 2nd at 4:30 PM EST"}},
+           "competitions": [{"neutralSite": False, "venue": {"fullName": "EverBank Stadium",
+                                                             "address": {"city": "Jacksonville", "state": "FL"}},
+                             "broadcasts": [{"names": ["NFL Net"]}],
+                             "competitors": [competitor("home", "Jacksonville Jaguars", "Jaguars", 99, "12-4"),
+                                             competitor("away", "Washington Commanders", "Commanders", 99, "6-10")]}]}
+    monkeypatch.setattr(schedule, "scoreboard", lambda league, day: [jax] if (league, day) == ("nfl", "20270102") else [])
+    rules = [{"id": i, "name": n, "pattern": p, "enabled": 1} for i, (n, p) in enumerate(DEFAULT_RULES)]
+    now = datetime(2026, 12, 31, 3, 34, tzinfo=UTC)
+    name = "NFL | 02 - SAT 4:30pm Commanders at Jaguars"
+    ev = parse_event(name, rules, DEFAULT_SETTINGS, now)
+    p = eventguide.plan(ev, name, "USA | NFL Backup", [], DEFAULT_SETTINGS, artwork.parse_leagues(DEFAULT_LEAGUES),
+                        set(), now, True, "America/Phoenix")
+    assert p.game and p.title == "Washington Commanders at Jacksonville Jaguars"
+    assert p.start == datetime(2027, 1, 2, 21, 30, tzinfo=UTC) and p.timing_from == "espn"
+    assert p.desc.startswith("EverBank Stadium, Jacksonville, FL · NFL Net")

@@ -78,6 +78,25 @@ def _after_time(rest: str, cleanup: str) -> str:
     return rest if re.search(r"[^\W\d_]{2,}", meaningful) else ""
 
 
+# A weekday right before the time: "SAT 4:30pm", "Sunday, 1:00 PM", "Thu - 8:15pm".
+_WEEKDAY_BEFORE = re.compile(r"\b(mon|tue|wed|thu|fri|sat|sun)(?:day|s|sday|nesday|rsday|r|urday)?\.?\s*[,\-]?\s*$",
+                             re.IGNORECASE)
+_WEEKDAYS = {"mon": 0, "tue": 1, "wed": 2, "thu": 3, "fri": 4, "sat": 5, "sun": 6}
+# A bare channel label left in front of a matchup: "NFL | 02", "NCAAF 03", "NBA-7".
+_LABEL = re.compile(r"[A-Za-z]{2,8}\s*[|:\-]?\s*\d{1,3}")
+
+
+def _weekday_date(prefix: str, now_local: datetime):
+    """The date of the weekday written just before the time, nearest to today (2 days back to 4 ahead)."""
+    m = _WEEKDAY_BEFORE.search(prefix[-16:])
+    if not m:
+        return None
+    ahead = (_WEEKDAYS[m.group(1).lower()] - now_local.weekday()) % 7
+    if ahead >= 5:
+        ahead -= 7
+    return (now_local + timedelta(days=ahead)).date()
+
+
 def _combine(before: str, after: str) -> str:
     """Title from the text before and after the time. The side that reads like a matchup goes first:
     "NFL | 4k - SNF 8:20pm Lions at Vikings" -> "Lions at Vikings (NFL | 4k - SNF)"."""
@@ -178,16 +197,22 @@ def parse_event(name: str, rules, settings: dict, now: datetime | None = None) -
                         continue
                 start = datetime(year, month, day, hour, minute, tzinfo=tz)
             else:
-                start = datetime(now_local.year, now_local.month, now_local.day, hour, minute, tzinfo=tz)
-                if start + duration < now:
-                    start += timedelta(days=1)
+                on = _weekday_date(name[:m.start("hour")], now_local)
+                if on:
+                    start = datetime(on.year, on.month, on.day, hour, minute, tzinfo=tz)
+                else:
+                    start = datetime(now_local.year, now_local.month, now_local.day, hour, minute, tzinfo=tz)
+                    if start + duration < now:
+                        start += timedelta(days=1)
         except ValueError:
             continue
 
         # The event can be before the time ("UFC 300 7PM ET"), after it ("8PM ET - WWE Raw"), or both
         # ("SNF 8:20pm Lions at Vikings").
-        before = _clean_title(strip_country(g.get("title", "")), cleanup)
+        before = _clean_title(_WEEKDAY_BEFORE.sub("", strip_country(g.get("title", ""))), cleanup)
         after = _after_time(name[m.end():], cleanup)
+        if after and _LABEL.fullmatch(before) and MATCHUP.search(f" {after} "):
+            before = ""      # "NFL | 02 - SAT 4:30pm Commanders at Jaguars": the label isn't part of the game
         title = _combine(before, after) or _clean_title(name, cleanup) or name
         return Event(title=title, start=start, rule=rule["name"] or f"rule {rule['id']}")
     return None
