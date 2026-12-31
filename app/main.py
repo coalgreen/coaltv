@@ -447,12 +447,19 @@ async def dummy_page(request: Request):
     preview = []
     fallback_on = settings.get("dummy_fallback", "1") == "1"
     cleanup = settings.get("dummy_title_cleanup") or ""
+    built = {g["channel_id"]: g for g in service.last_build.get("games") or []}   # what the guide really says
     for r in no_epg:
         ev = dummy.parse_event(r["name"], rules, settings, now)
+        g = built.get(r["id"]) if ev else None
+        if g:
+            title, start, source = g["title"], datetime.fromisoformat(g["start"]), g["timing_from"]
+        else:
+            title = ev.title if ev else (dummy.fallback_title(r["name"], cleanup) if fallback_on else None)
+            start, source = (ev.start if ev else None), ("name" if ev else None)
         preview.append({
-            "name": r["name"], "group": r["group_name"],
-            "title": ev.title if ev else (dummy.fallback_title(r["name"], cleanup) if fallback_on else None),
-            "when": dummy.fmt_local(ev.start, config.DISPLAY_TZ) if ev else None,
+            "name": r["name"], "group": r["group_name"], "title": title,
+            "when": dummy.fmt_local(start, config.DISPLAY_TZ) if start else None,
+            "source": source, "guessed": bool(ev and not ev.dated and source == "name"),
             "rule": ev.rule if ev else None,
             "fallback": ev is None,
         })

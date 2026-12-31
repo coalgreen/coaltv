@@ -108,7 +108,7 @@
       <tr class="{{ 'fallback' if x.fallback else 'matched' }}">
         <td>{{ x.name }}</td><td class="muted">{{ x.group }}</td>
         <td>{{ x.title or '—' }}</td>
-        <td>{% if x.when %}{{ x.when }}{% elif x.title %}<span class="muted small">no time · shown all day</span>{% endif %}</td>
+        <td>{% if x.when %}{{ x.when }}{% if x.source == 'espn' %} <span class="muted small">· ESPN</span>{% elif x.source == 'provider' %} <span class="muted small">· provider guide</span>{% elif x.guessed %} <span class="muted small">· day guessed (no date in name)</span>{% endif %}{% elif x.title %}<span class="muted small">no time · shown all day</span>{% endif %}</td>
       </tr>
     {% endfor %}
     </tbody>
