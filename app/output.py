@@ -12,7 +12,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from xml.sax.saxutils import escape, quoteattr
 
-from . import artwork, config, dummy, schedule
+from . import artwork, config, dummy, eventguide, schedule
 from .db import get_settings
 from .xtream import stream_url
 
@@ -252,19 +252,12 @@ def build_epg(conn: sqlite3.Connection, now: datetime | None = None) -> dict:
             _copy_programmes(config.EPG_DIR / f"{pid}.xml", mapping, stage, window_start, window_end, got,
                              placeholders, has_real, spans)
 
-    # Which channels keep the provider's guide: any with a real programme (the provider's guide wins
-    # whenever it has one; CoalTV only fills the empty time around it), and placeholder-only ones
-    # ("No Event Today") whose name has no event to show instead.
-    keep: set[str] = set()
-    replaced = 0
-    for r in rows:
-        tid = tvg_id(r)
-        if tid not in got:
-            continue
-        if tid in has_real or events[tid] is None:
-            keep.add(tid)
-        else:
-            replaced += 1
+    # Channels with a game and time in the name are built by CoalTV around the game (eventguide.py), using the
+    # provider's entries only as a source for the title, description and times. Every other channel keeps the
+    # provider's guide, with CoalTV filling only the empty time around it.
+    keep: set[str] = {tvg_id(r) for r in rows if tvg_id(r) in got and events[tvg_id(r)] is None}
+    replaced = sum(1 for r in rows if tvg_id(r) in got and events[tvg_id(r)] is not None)
+    event_sources = {"espn": 0, "provider": 0, "name": 0}
 
     real = dummies = gap_filled = 0
     used_art = False
@@ -278,9 +271,19 @@ def build_epg(conn: sqlite3.Connection, now: datetime | None = None) -> dict:
                 out.write(f"<icon src={quoteattr(logo)}/>")
             out.write("</channel>\n")
         intervals: dict[str, list[tuple[datetime, datetime]]] = {}
+        provider_entries: dict[str, list[tuple]] = {}     # event channels: the provider's entries, as a source
         with open(staged, encoding="utf-8") as stage:
             for line in stage:
                 tid, _, xml = line.partition("\t")
+                if events.get(tid) is not None:
+                    try:
+                        el = ET.fromstring(xml)
+                    except ET.ParseError:
+                        continue
+                    provider_entries.setdefault(tid, []).append(
+                        (_parse_xmltv_time(el.get("start")), _parse_xmltv_time(el.get("stop")),
+                         el.findtext("title") or "", el.findtext("desc") or ""))
+                    continue
                 if tid in keep:
                     out.write(xml)
                     real += 1
@@ -306,18 +309,18 @@ def build_epg(conn: sqlite3.Connection, now: datetime | None = None) -> dict:
             used_art = used_art or bool(pic)
             end = None
             final = False
+            desc = None
             if event:
-                # Real start and status from ESPN when the game matches; else the name's time and a
-                # per-league length (generous: cutting a game off is worse than running long).
-                teams = artwork.split_teams(event.title)
-                league = artwork.find_league(leagues, r["name"], r["group_name"])
-                game = schedule.find_game(league, teams, event.start) if (use_espn and teams and league) else None
-                start, end, final = schedule.timing(event.start, league, game, settings, now)
-                event = dataclasses.replace(event, start=start)
-                if game and (game.state == "in" or (game.state == "pre" and start - now < timedelta(hours=1))):
+                p = eventguide.plan(event, r["name"], r["group_name"], provider_entries.get(tid), settings, leagues,
+                                    placeholders, now, use_espn, config.DISPLAY_TZ)
+                event = dataclasses.replace(event, title=p.title, start=p.start)
+                end, final, desc = p.end, p.final, p.desc
+                event_sources[p.title_from] += 1
+                game = p.game
+                if game and (game.state == "in" or (game.state == "pre" and p.start - now < timedelta(hours=1))):
                     live_games += 1
             blocks = dummy.programmes_for(r["name"], event, settings, window_start, dummy_end, config.DISPLAY_TZ,
-                                          end=end, final=final)
+                                          end=end, final=final, desc=desc)
             filled = 0
             for start, stop, title, desc in blocks:
                 for gap_start, gap_end in gaps:
@@ -356,6 +359,7 @@ def build_epg(conn: sqlite3.Connection, now: datetime | None = None) -> dict:
         "with_guide": with_real,
         "dummy_channels": len(rows) - with_real,
         "placeholder_replaced": replaced,
+        "event_titles": event_sources,
         "gaps_filled": gap_filled,
         "live_games": live_games,
         "programmes": real,

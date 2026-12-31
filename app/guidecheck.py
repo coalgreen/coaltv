@@ -7,7 +7,7 @@ import threading
 import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta, timezone
 
-from . import artwork, config, dummy, output, schedule, xtream_out
+from . import artwork, config, dummy, eventguide, output, schedule, xtream_out
 from .db import get_settings
 
 BEFORE, AFTER = timedelta(hours=6), timedelta(hours=24)
@@ -32,7 +32,7 @@ def search(conn: sqlite3.Connection, q: str, limit: int = 60) -> list[dict]:
 
 
 def _provider_programmes(pid: int, epg_id: str) -> list[tuple]:
-    """(start, stop, title) of one channel in a provider's downloaded guide."""
+    """(start, stop, title, desc) of one channel in a provider's downloaded guide."""
     path = config.EPG_DIR / f"{pid}.xml"
     try:
         mtime = path.stat().st_mtime
@@ -51,7 +51,7 @@ def _provider_programmes(pid: int, epg_id: str) -> list[tuple]:
                     if (el.get("channel") or "").lower() == key[1]:
                         found.append((output._parse_xmltv_time(el.get("start")),
                                       output._parse_xmltv_time(el.get("stop")),
-                                      el.findtext("title") or ""))
+                                      el.findtext("title") or "", el.findtext("desc") or ""))
                     el.clear()
                 elif el.tag == "channel":
                     el.clear()
@@ -85,10 +85,11 @@ def check(conn: sqlite3.Connection, channel_id: int, now: datetime | None = None
 
     # The provider's side, every entry in the window, flagged the way the guide build judges it.
     provider = []
+    raw = []
     has_real = has_any = False
     if r["epg_channel_id"]:
-        for start, stop, title in sorted(_provider_programmes(r["provider_id"], r["epg_channel_id"]),
-                                         key=lambda p: p[0] or now):
+        raw = _provider_programmes(r["provider_id"], r["epg_channel_id"])
+        for start, stop, title, _desc in sorted(raw, key=lambda p: p[0] or now):
             if not start or (stop or start) < lo or start > hi:
                 continue
             flags = []
@@ -122,28 +123,44 @@ def check(conn: sqlite3.Connection, channel_id: int, now: datetime | None = None
     event = dummy.parse_event(r["name"], rules, settings, now)
     ev = espn = None
     espn_note = None
+    leagues = artwork.parse_leagues(settings.get("gamethumbs_leagues") or artwork.DEFAULT_LEAGUES)
+    use_espn = settings.get("espn_status", "1") == "1"
+    game_plan = None
     if event:
         ev = {"title": event.title, "start": _iso(event.start), "rule": event.rule}
-        leagues = artwork.parse_leagues(settings.get("gamethumbs_leagues") or artwork.DEFAULT_LEAGUES)
         teams = artwork.split_teams(event.title)
         league = artwork.find_league(leagues, r["name"], r["group_name"] or "")
-        if settings.get("espn_status", "1") != "1":
+        if not use_espn:
             espn_note = "ESPN lookup is turned off"
         elif not teams:
             espn_note = "Not a two-team game, so no ESPN lookup"
         elif league not in schedule.LEAGUES:
             espn_note = "No league recognized in the channel or group name, so no ESPN lookup"
-        else:
-            game = schedule.find_game(league, teams, event.start)
-            if game:
-                espn = {"name": game.name, "start": _iso(game.start), "status": game.detail, "state": game.state}
-            else:
-                answered = schedule.scoreboard(league, event.start.astimezone(schedule.EASTERN).strftime("%Y%m%d"))
-                espn_note = ("ESPN isn't answering, so the time in the name is used" if answered is None
-                             else f"No {league.upper()} game between these teams on ESPN, so the time in the name is used")
+        game_plan = eventguide.plan(event, r["name"], r["group_name"] or "", raw, settings, leagues, placeholders,
+                                    now, use_espn, config.DISPLAY_TZ)
+        if game_plan.game:
+            g = game_plan.game
+            espn = {"name": g.name, "start": _iso(g.start), "status": g.detail, "state": g.state}
+        elif espn_note is None:
+            answered = schedule.scoreboard(league, event.start.astimezone(schedule.EASTERN).strftime("%Y%m%d"))
+            espn_note = ("ESPN isn't answering" if answered is None
+                         else f"No {league.upper()} game between these teams on ESPN")
+        # Mark which provider entry was used as the game's source.
+        used = game_plan.entry
+        for p in provider:
+            if used and p["start"] == _iso(used[0]) and p["title"] == used[2]:
+                p["flags"].append("used for this game")
 
     # Where the guide comes from, in words (the same rules as the guide build).
-    if not r["epg_channel_id"]:
+    names = {"espn": "ESPN", "provider": "the provider's guide entry", "name": "the channel name"}
+    if game_plan:
+        verdict = (f"Game channel: CoalTV builds the guide around the game. Title from "
+                   f"{names[game_plan.title_from]}; times from {names[game_plan.timing_from]}"
+                   + ("" if game_plan.timing_from != "name" else " (plus 6 hours)")
+                   + (f"; description from {' and '.join(names[d] for d in game_plan.desc_from)}"
+                      if game_plan.desc_from else "")
+                   + ". The provider's other entries on this channel (placeholders, \"Signing Off\") aren't used.")
+    elif not r["epg_channel_id"]:
         verdict = "The provider gives this channel no guide, so CoalTV builds it from the channel name."
     elif not provider:
         verdict = ("The provider's guide has nothing for this channel in this time range, so CoalTV fills it in "

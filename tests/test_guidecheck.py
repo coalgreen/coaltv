@@ -47,7 +47,8 @@ def test_guide_check(env, tmp_path):  # noqa: F811
 
     flags = {p["title"]: p["flags"] for p in gp["provider"]}
     assert flags["NO EVENT"] == ["placeholder"] and flags[""] == ["blank title", "no end time"]
-    assert "placeholder" in gp["verdict"] and gp["event"]["title"] == "Bears vs Packers"
+    assert gp["verdict"].startswith("Game channel") and "the channel name" in gp["verdict"]
+    assert gp["event"]["title"] == "Bears vs Packers"
     assert all(p["source"] == "coaltv" for p in gp["coaltv"])
     assert gp["espn_note"]                                                 # ESPN stubbed out in tests
 

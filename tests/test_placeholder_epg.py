@@ -47,16 +47,17 @@ def test_placeholder_guide_replaced_when_name_has_event(env, tmp_path):  # noqa:
 
 
 def test_placeholder_list_is_a_setting(env, tmp_path):  # noqa: F811
+    """The placeholder list decides which provider titles can't be a game's title on game channels."""
     db, sync, output = env
-    _guide(tmp_path, [("gp3", -2, 2, "Nothing Scheduled")])
+    _guide(tmp_path, [("gp3", -2, 2, "Game Off")])
     with db.db() as conn:
         sync.apply_lineup(conn, provider(conn), cats("NFL Game Pass"), streams([(3, 1, GAME, "gp3")]))
         output.build_epg(conn, now=NOW)
-        titles = _titles(tmp_path, "p1.3")
-        assert titles[0] == "Nothing Scheduled" and "Washington Commanders vs. Minnesota Vikings" not in titles[:1]
-        conn.execute("UPDATE settings SET value='Nothing Scheduled' WHERE key='epg_placeholder_titles'")
+        assert "Game Off" in _titles(tmp_path, "p1.3")
+        conn.execute("UPDATE settings SET value='Game Off' WHERE key='epg_placeholder_titles'")
         output.build_epg(conn, now=NOW)
-    assert "Washington Commanders vs. Minnesota Vikings" in _titles(tmp_path, "p1.3")
+    titles = _titles(tmp_path, "p1.3")
+    assert "Washington Commanders vs. Minnesota Vikings" in titles and "Game Off" not in titles
 
 
 def test_day_month_dates(env):  # noqa: F811
@@ -111,7 +112,8 @@ def test_partial_provider_guide_is_filled(env, tmp_path):  # noqa: F811
                 e = datetime.strptime(p.get("stop"), "%Y%m%d%H%M%S %z")
                 if s <= when < e:
                     return p.findtext("title")
-    assert at("p1.1", NOW - timedelta(hours=8)) == "NFL RedZone Pregame"            # provider's own, kept
+    # Game channel: CoalTV builds it around the game; last night's provider entry isn't this game.
+    assert at("p1.1", NOW - timedelta(hours=8)) == "Upcoming: NFL RedZone"
     assert at("p1.1", NOW + timedelta(hours=1)) == "Upcoming: NFL RedZone"           # filled from the name
     assert at("p1.12", NOW + timedelta(hours=1)) == "NO EVENT"                       # name-only filler
     assert at("p1.40", NOW + timedelta(hours=1)) == "Late Starter"                   # nothing on now: filled
@@ -194,12 +196,11 @@ def test_provider_game_entry_near_named_time_is_kept_and_holes_filled(env, tmp_p
             (3, 1, "NCAAF 03: College Football Playoff: No. 7 Miami vs. No. 2 Utah @ 30 Dec 06:30 PM ET", "n3")]))
         stats = output.build_epg(conn, now=now)
     tree = ET.parse(tmp_path / "out" / "epg.xml")
-    assert _at(tree, "p1.3", now) == "Utah vs. Miami"                                    # provider's own, kept
-    assert _at(tree, "p1.3", named - timedelta(hours=2)) == "College Football Pregame"
-    hole = _at(tree, "p1.3", named + timedelta(minutes=30))                              # between the two
-    assert hole and hole != "Utah vs. Miami"
-    after = _at(tree, "p1.3", named + timedelta(hours=6))                                # after the provider's
-    assert after is not None
-    assert stats["placeholder_replaced"] == 0
+    # No ESPN here: the provider's game entry gives the title and the times; the rest is CoalTV's.
+    assert _at(tree, "p1.3", now) == "Utah vs. Miami"
+    assert _at(tree, "p1.3", named - timedelta(hours=2)) == "Upcoming: Utah vs. Miami"
+    assert _at(tree, "p1.3", named + timedelta(minutes=30)) == "Upcoming: Utah vs. Miami"   # provider's kickoff
+    assert _at(tree, "p1.3", named + timedelta(hours=6)) == "NCAAF 03"                       # plain name after
+    assert stats["event_titles"]["provider"] == 1
     spans = sorted((p.get("start"), p.get("stop")) for p in tree.findall("programme") if p.get("channel") == "p1.3")
     assert all(a[1] <= b[0] for a, b in zip(spans, spans[1:]))                           # no overlaps

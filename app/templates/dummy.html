@@ -54,14 +54,15 @@
       Channels with no time in the name get all-day blocks titled with the channel name (without "US: "-style prefixes)</label>
     <label>Block length (minutes) <input name="dummy_fallback_block_min" type="number" min="15" value="{{ settings.dummy_fallback_block_min }}"></label>
     <label>Placeholder guide titles <input name="epg_placeholder_titles" value="{{ settings.epg_placeholder_titles }}">
-      <span class="hint">Comma-separated. When a channel's guide from the provider is only these (like "No Event Today")
-        and its name has an event and time in it, the dummy guide reads the event from the name instead.</span></label>
+      <span class="hint">Comma-separated. On channels with a game in the name, provider entries with these titles
+        (like "No Event Today") are never taken as the game's title or times.</span></label>
     <h3 class="sub">Real game times</h3>
     <label class="check"><input type="checkbox" name="espn_status" value="1" {{ 'checked' if settings.espn_status == '1' }}>
       Look up two-team games on ESPN for their real start time and live status</label>
-    <p class="hint">Games stay in the guide while ESPN says they're on, and show "Ended" only once ESPN says they're
-      final. Uses the league list below. Games ESPN doesn't have (or when ESPN doesn't answer) run 6 hours from the
-      time in the name, with no "Ended".</p>
+    <p class="hint">For channels with a game in the name. Matched games get ESPN's title (with rankings), details
+      (round, venue, network, records) and times: on while ESPN says they're on, "Ended" only once final. Otherwise the
+      provider's guide entry for the game is used, and otherwise the name's time plus 6 hours. Uses the league list
+      below.</p>
     <h3 class="sub">Matchup artwork</h3>
     <label>game-thumbs address <input name="gamethumbs_url" value="{{ settings.gamethumbs_url }}" placeholder="http://10.0.0.5:3000 (blank = off)" autocomplete="off">
       <span class="hint">For events with two teams in the name, the guide gets a matchup picture from your

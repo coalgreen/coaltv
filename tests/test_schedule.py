@@ -98,11 +98,11 @@ def test_guide_follows_espn(env, tmp_path, espn):  # noqa: F811
             (9, 1, "NCAAF 09: Texas vs Oregon @ 30 Dec 07:00 PM ET", "")]))
         stats = output.build_epg(conn, now=now)
     tree = ET.parse(tmp_path / "out" / "epg.xml")
-    game3 = "College Football Playoff: No. 7 Miami vs. No. 2 Utah"
+    game3 = "Miami Hurricanes at Utah Utes"                                    # ESPN's title
     assert _at(tree, "p1.3", now) == game3                                   # halftime: still the game
     assert _at(tree, "p1.3", now + timedelta(minutes=55)) == game3           # kept on past now
     assert _at(tree, "p1.3", datetime(2026, 12, 31, 0, 0, tzinfo=timezone.utc)).startswith("Upcoming")  # ESPN kickoff 00:30Z
-    assert _at(tree, "p1.2", now) == "Ended: Penn State vs. #24 Kentucky"     # ESPN says final
+    assert _at(tree, "p1.2", now) == "Ended: Penn State Nittany Lions at Kentucky Wildcats"   # ESPN says final
     # Not on ESPN: name time (7 PM ET = 00:00Z) + 6 h, and no "Ended" after.
     assert _at(tree, "p1.9", datetime(2026, 12, 31, 5, 50, tzinfo=timezone.utc)) == "Texas vs Oregon"
     assert _at(tree, "p1.9", datetime(2026, 12, 31, 6, 10, tzinfo=timezone.utc)) == "NCAAF 09"

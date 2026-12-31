@@ -203,7 +203,7 @@ def fmt_local(dt: datetime, display_tz: str) -> str:
 
 def programmes_for(channel_name: str, event: Event | None, settings: dict, window_start: datetime,
                    window_end: datetime, display_tz: str, end: datetime | None = None,
-                   final: bool = False) -> list[tuple[datetime, datetime, str, str]]:
+                   final: bool = False, desc: str | None = None) -> list[tuple[datetime, datetime, str, str]]:
     """Returns (start, stop, title, description) blocks covering the window.
 
     `end` is when the event ends (default: its start plus the dummy length). "Ended: <event>" is shown only
@@ -215,9 +215,11 @@ def programmes_for(channel_name: str, event: Event | None, settings: dict, windo
         end = end or event.start + duration
         when = fmt_local(start, display_tz)
         if start > window_start:
-            out.append((window_start, min(start, window_end), f"Upcoming: {event.title}", f"Starts {when}"))
+            out.append((window_start, min(start, window_end), f"Upcoming: {event.title}",
+                        f"Starts {when}" + (f"\n{desc}" if desc else "")))
         if start < window_end and end > window_start:
-            out.append((max(start, window_start), min(end, window_end), event.title, f"{channel_name} - {when}"))
+            out.append((max(start, window_start), min(end, window_end), event.title,
+                        desc or f"{channel_name} - {when}"))
         if end < window_end:
             cursor = max(end, window_start)
             if final:

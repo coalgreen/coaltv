@@ -20,8 +20,8 @@
   <div class="link-row"><label>Password</label><input readonly value="{{ urls.xtream.password }}"><button class="btn" data-copy="{{ urls.xtream.password }}">Copy</button></div>
   {% if build %}
   <p class="muted small">Last built {{ build.built_at|ago }}: {{ build.playlist_channels }} channels,
-    {{ build.with_guide }} with real guide data, {{ build.dummy_channels }} using the dummy guide{% if build.placeholder_replaced %}
-    ({{ build.placeholder_replaced }} where the provider's guide only said "No Event"){% endif %}.{% if build.gaps_filled %}
+    {{ build.with_guide }} with real guide data, {{ build.dummy_channels }} using the dummy guide.{% if build.event_titles %}{% set et = build.event_titles %}{% if et.espn or et.provider or et.name %}
+    Game channels: {{ et.espn }} matched on ESPN, {{ et.provider }} from the provider's guide, {{ et.name }} from the channel name only.{% endif %}{% endif %}{% if build.gaps_filled %}
     {{ build.gaps_filled }} channels had gaps in the provider's guide filled in.{% endif %}</p>
   {% endif %}
 </section>

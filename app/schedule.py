@@ -57,6 +57,13 @@ EASTERN = ZoneInfo("America/New_York")   # ESPN's scoreboard days are US Eastern
 
 
 @dataclass
+class Team:
+    name: str            # "Miami Hurricanes"
+    rank: int | None     # 7 (None when unranked; ESPN uses 99)
+    record: str          # "12-2"
+
+
+@dataclass
 class Game:
     start: datetime
     state: str           # "pre", "in" or "post"
@@ -64,6 +71,55 @@ class Game:
     detail: str          # "Halftime", "2:12 - 4th Quarter", "Final"
     name: str            # ESPN's own name, "Oklahoma State Cowboys at Clemson Tigers"
     espn_id: str
+    away: Team | None = None
+    home: Team | None = None
+    neutral: bool = False
+    venue: str = ""      # "State Farm Stadium, Glendale, AZ"
+    networks: str = ""   # "ESPN"
+    headline: str = ""   # "CFP Quarterfinal - Fiesta Bowl"
+
+
+def _team(c: dict) -> Team:
+    t = c.get("team") or {}
+    rank = (c.get("curatedRank") or {}).get("current")
+    records = c.get("records") or []
+    overall = next((r.get("summary") for r in records if r.get("type") == "total"), None)
+    return Team(name=t.get("displayName") or t.get("shortDisplayName") or "",
+                rank=rank if isinstance(rank, int) and 0 < rank <= 25 else None,
+                record=overall or (records[0].get("summary") if records else "") or "")
+
+
+def _game_from(e: dict, start: datetime) -> Game:
+    comp = (e.get("competitions") or [{}])[0]
+    comps = comp.get("competitors") or []
+    home = next((c for c in comps if c.get("homeAway") == "home"), comps[0] if comps else {})
+    away = next((c for c in comps if c.get("homeAway") == "away"), comps[1] if len(comps) > 1 else {})
+    status = (e.get("status") or {}).get("type") or {}
+    venue = comp.get("venue") or {}
+    addr = venue.get("address") or {}
+    where = ", ".join(x for x in (venue.get("fullName"), addr.get("city"), addr.get("state")) if x)
+    networks = ", ".join(dict.fromkeys(n for b in comp.get("broadcasts") or [] for n in b.get("names") or []))
+    headline = next((n.get("headline") for n in comp.get("notes") or [] if n.get("headline")), "")
+    return Game(start=start, state=status.get("state") or "pre", completed=bool(status.get("completed")),
+                detail=status.get("detail") or status.get("description") or "", name=e.get("name") or "",
+                espn_id=str(e.get("id") or ""), away=_team(away), home=_team(home),
+                neutral=bool(comp.get("neutralSite")), venue=where,
+                networks=networks or comp.get("broadcast") or "", headline=headline)
+
+
+def title(game: Game) -> str:
+    """"No. 7 Miami Hurricanes vs. No. 2 Utah Utes" (vs. at neutral sites, at otherwise; away team first)."""
+    def name(t: Team) -> str:
+        return f"No. {t.rank} {t.name}" if t.rank else t.name
+    if not game.away or not game.home or not game.away.name or not game.home.name:
+        return game.name
+    return f"{name(game.away)} {'vs.' if game.neutral else 'at'} {name(game.home)}"
+
+
+def description(game: Game) -> str:
+    """"CFP Quarterfinal - Fiesta Bowl · State Farm Stadium, Glendale, AZ · ESPN · Miami Hurricanes 12-2, ..."""
+    records = ", ".join(f"{t.name} {t.record}" for t in (game.away, game.home) if t and t.record)
+    return " · ".join(x for x in (game.headline, game.venue, game.networks, records) if x)
 
 
 # ------------------------------------------------------------------ fetching ----
@@ -187,11 +243,7 @@ def find_game(league: str, teams: tuple[str, str], around: datetime) -> Game | N
             if distance > timedelta(hours=36):
                 continue
             if best is None or distance < best[0]:
-                status = (e.get("status") or {}).get("type") or {}
-                best = (distance, Game(start=start, state=status.get("state") or "pre",
-                                       completed=bool(status.get("completed")),
-                                       detail=status.get("detail") or status.get("description") or "",
-                                       name=e.get("name") or "", espn_id=str(e.get("id") or "")))
+                best = (distance, _game_from(e, start))
         if best and best[0] < timedelta(hours=12):
             break   # found it on the expected day; skip the neighbours
     return best[1] if best else None

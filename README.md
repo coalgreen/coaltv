@@ -10,12 +10,18 @@ new event groups through automatically.
   links (live TV only).
 - **Connection warnings.** Set each provider's max connections; the dashboard shows how many are in use right now
   and can send a phone notification (Home Assistant, ntfy or Discord) when one is full.
-- **Real game times.** For two-team games whose league CoalTV recognizes (the league list on the Dummy EPG page:
-NFL, college football, NBA, NHL, MLB, the big soccer leagues...), CoalTV looks the game up on ESPN's public
-scoreboard. The guide uses ESPN's kickoff time, keeps the game on while ESPN says it's in progress (the guide is
-rebuilt every 10 minutes while a game is on), and shows "Ended" only once ESPN says it's final. Games ESPN doesn't
-have use the time in the name and a typical length for their league, with no "Ended". The name tester shows the
-ESPN match and its live status. Turn it off on the Dummy EPG page.
+- **Game channels.** Channels with a game and time in the name ("NCAAF 03: Miami vs Utah @ 30 Dec 06:30 PM ET")
+get a guide CoalTV builds around the game: "Upcoming", the game, "Ended" (only once it's known to be over), then
+the channel's plain name. CoalTV decides when; the sources decide what:
+- *ESPN* (two-team games in a league from the league list: NFL, college football, NBA, NHL, MLB, big soccer
+  leagues...): title with rankings ("No. 7 Miami Hurricanes vs. No. 2 Utah Utes"), details (round, venue, network,
+  records) and real times. The game stays on while ESPN says it's in progress; the guide is rebuilt every 10
+  minutes while a game is on.
+- *The provider's guide entry for the game*, when ESPN doesn't have it (UFC, boxing...): its title, description
+  and times. Its description is also added under ESPN's details.
+- *The channel name* when neither has it: the name's time plus 6 hours.
+Feed tags in the name, like "(Special Feed)", stay on the title. Provider placeholders and "Signing Off" on these
+channels are ignored. All other channels keep the provider's guide, with CoalTV filling only empty time.
 
 **Matchup artwork.** Point CoalTV at a [game-thumbs](https://github.com/sethwv/game-thumbs) server and games in
   channel names get matchup pictures in the guide and, optionally, as the channel logo.
@@ -135,7 +141,8 @@ Code map:
 | `app/output.py` | Builds the merged M3U and XMLTV files |
 | `app/xtream_out.py` | Answers as an Xtream Codes server (live TV) |
 | `app/guidecheck.py` | The Guide check page: provider's guide vs what CoalTV sends |
-| `app/schedule.py` | Real start times and live status from ESPN's scoreboard |
+| `app/schedule.py` | Real start times, live status and details from ESPN's scoreboard |
+| `app/eventguide.py` | Builds game channels' guide from ESPN, the provider's entry or the name |
 | `app/artwork.py` | Matchup pictures from game-thumbs for games in channel names |
 | `app/connections.py` | Checks connections in use per provider and sends warnings |
 | `app/dummy.py` | Reads events out of channel names; makes dummy guide blocks |
