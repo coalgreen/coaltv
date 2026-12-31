@@ -170,3 +170,46 @@ def test_nfl_backup_channel_with_weekday(monkeypatch):
     assert p.game and p.title == "Washington Commanders at Jacksonville Jaguars"
     assert p.start == datetime(2027, 1, 2, 21, 30, tzinfo=UTC) and p.timing_from == "espn"
     assert p.desc.startswith("EverBank Stadium, Jacksonville, FL · NFL Net")
+
+
+def test_time_only_names_find_the_game_later_in_the_week(monkeypatch):
+    """'NFL | 04 - 1pm Saints at Falcons' on Wed night: Sunday Jan 3, not "tomorrow at 1pm"."""
+    from app import artwork, eventguide, schedule
+    from app.db import DEFAULT_LEAGUES, DEFAULT_RULES, DEFAULT_SETTINGS
+    from app.dummy import parse_event
+
+    def game(eid, date, home, away):
+        return {"id": eid, "date": date, "name": f"{away[0]} at {home[0]}",
+                "status": {"type": {"state": "pre", "completed": False, "detail": "Scheduled"}},
+                "competitions": [{"competitors": [competitor("home", *home, 99, "8-8"),
+                                                  competitor("away", *away, 99, "8-8")]}]}
+    week = {"20270103": [game("1", "2027-01-03T18:00Z", ("Atlanta Falcons", "Falcons"), ("New Orleans Saints", "Saints")),
+                         game("2", "2027-01-03T21:05Z", ("Arizona Cardinals", "Cardinals"), ("Las Vegas Raiders", "Raiders"))],
+            # the same two teams met earlier in the season at another time: not this one
+            "20261229": [game("9", "2026-12-29T01:15Z", ("Atlanta Falcons", "Falcons"), ("New Orleans Saints", "Saints"))]}
+    asked = []
+
+    def board(league, day):
+        asked.append(day)
+        return week.get(day, [])
+    monkeypatch.setattr(schedule, "scoreboard", board)
+    rules = [{"id": i, "name": n, "pattern": p, "enabled": 1} for i, (n, p) in enumerate(DEFAULT_RULES)]
+    leagues = artwork.parse_leagues(DEFAULT_LEAGUES)
+    now = datetime(2026, 12, 31, 3, 41, tzinfo=UTC)                         # Wed Dec 30, 8:41 PM Phoenix
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return now.astimezone(tz) if tz else now
+    monkeypatch.setattr(schedule, "datetime", Clock)
+
+    for name, kickoff in [("NFL | 04 - 1pm Saints at Falcons", datetime(2027, 1, 3, 18, 0, tzinfo=UTC)),
+                          ("NFL | 12 - 4:05pm Raiders at Cardinals", datetime(2027, 1, 3, 21, 5, tzinfo=UTC))]:
+        ev = parse_event(name, rules, DEFAULT_SETTINGS, now)
+        assert ev.dated is False
+        p = eventguide.plan(ev, name, "USA | NFL Backup", [], DEFAULT_SETTINGS, leagues, set(), now, True, "UTC")
+        assert p.game is not None and p.start == kickoff and p.timing_from == "espn", name
+    assert "20270105" in asked and "20270107" not in asked                   # yesterday through 6 days ahead
+    ev = parse_event("NFL | 30 - 1pm Bears at Lions", rules, DEFAULT_SETTINGS, now)
+    p = eventguide.plan(ev, "NFL | 30 - 1pm Bears at Lions", "", [], DEFAULT_SETTINGS, leagues, set(), now, True, "UTC")
+    assert p.espn_reason == "no NFL game between these teams on ESPN in the coming week"

@@ -47,6 +47,7 @@ class Event:
     title: str
     start: datetime  # timezone-aware
     rule: str
+    dated: bool = True   # False when the name has only a time: the day is a guess (today or tomorrow)
 
 
 def _zone(name: str | None, fallback: str) -> ZoneInfo:
@@ -181,6 +182,7 @@ def parse_event(name: str, rules, settings: dict, now: datetime | None = None) -
         now_local = now.astimezone(tz)
 
         month = None
+        dated = True
         if "month" in g:
             month = int(g["month"])
         elif "monthname" in g:
@@ -201,6 +203,7 @@ def parse_event(name: str, rules, settings: dict, now: datetime | None = None) -
                 if on:
                     start = datetime(on.year, on.month, on.day, hour, minute, tzinfo=tz)
                 else:
+                    dated = False
                     start = datetime(now_local.year, now_local.month, now_local.day, hour, minute, tzinfo=tz)
                     if start + duration < now:
                         start += timedelta(days=1)
@@ -214,7 +217,7 @@ def parse_event(name: str, rules, settings: dict, now: datetime | None = None) -
         if after and _LABEL.fullmatch(before) and MATCHUP.search(f" {after} "):
             before = ""      # "NFL | 02 - SAT 4:30pm Commanders at Jaguars": the label isn't part of the game
         title = _combine(before, after) or _clean_title(name, cleanup) or name
-        return Event(title=title, start=start, rule=rule["name"] or f"rule {rule['id']}")
+        return Event(title=title, start=start, rule=rule["name"] or f"rule {rule['id']}", dated=dated)
     return None
 
 

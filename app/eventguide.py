@@ -77,7 +77,8 @@ def plan(event: dummy.Event, channel_name: str, group_name: str, provider_entrie
          placeholders: set[str], now: datetime, use_espn: bool, display_tz: str) -> Plan:
     teams = artwork.split_teams(event.title)
     league = artwork.find_league(leagues, channel_name, group_name or "")
-    game = schedule.find_game(league, teams, event.start) if (use_espn and teams and league) else None
+    game = (schedule.find_game(league, teams, event.start, getattr(event, "dated", True))
+            if (use_espn and teams and league) else None)
     if game:
         reason = ""
     elif not use_espn:
@@ -88,10 +89,11 @@ def plan(event: dummy.Event, channel_name: str, group_name: str, provider_entrie
         reason = "no league in the name"
     elif league not in schedule.LEAGUES:
         reason = f"ESPN lookup not available for {league.upper()}"
-    elif schedule.games_on(league, event.start) is None:
+    elif schedule.games_on(league, event.start) is None and getattr(event, "dated", True):
         reason = "ESPN didn't answer"
     else:
-        reason = f"no {league.upper()} game between these teams on ESPN"
+        reason = (f"no {league.upper()} game between these teams on ESPN"
+                  + ("" if getattr(event, "dated", True) else " in the coming week"))
     tag = feed_tag(event.title)
 
     ref_start = game.start if game else event.start

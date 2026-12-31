@@ -99,7 +99,7 @@
     if (d.espn) ev += `<div>ESPN: ${esc(d.espn.name)} · kickoff ${esc(fmt(d.espn.start))} · <b>${esc(d.espn.status)}</b></div>`;
     else if (d.espn_note) ev += `<div class="muted">${esc(d.espn_note)}</div>`;
     if (d.event && d.event.espn_games_that_day) {
-      ev += `<details class="small"><summary>ESPN's games that day (${d.event.espn_games_that_day.length})</summary><ul class="plain">` +
+      ev += `<details class="small"><summary>ESPN's games ${d.event.dated === false ? 'this week' : 'that day'} (${d.event.espn_games_that_day.length})</summary><ul class="plain">` +
         d.event.espn_games_that_day.map(n => `<li>${esc(n)}</li>`).join('') + '</ul></details>';
     }
     document.getElementById('gc-event').innerHTML = ev;

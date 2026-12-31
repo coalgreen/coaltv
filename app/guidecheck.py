@@ -129,7 +129,7 @@ def check(conn: sqlite3.Connection, channel_id: int, now: datetime | None = None
     use_espn = settings.get("espn_status", "1") == "1"
     game_plan = None
     if event:
-        ev = {"title": event.title, "start": _iso(event.start), "rule": event.rule}
+        ev = {"title": event.title, "start": _iso(event.start), "rule": event.rule, "dated": event.dated}
         teams = artwork.split_teams(event.title)
         league = artwork.find_league(leagues, r["name"], r["group_name"] or "")
         game_plan = eventguide.plan(event, r["name"], r["group_name"] or "", raw, settings, leagues, placeholders,
@@ -140,7 +140,8 @@ def check(conn: sqlite3.Connection, channel_id: int, now: datetime | None = None
         else:
             espn_note = "No ESPN match: " + game_plan.espn_reason
             if game_plan.espn_reason.startswith("no ") and " game between" in game_plan.espn_reason:
-                that_day = schedule.games_on(league, event.start) or []
+                that_day = (schedule.games_on(league, event.start) if event.dated else
+                            schedule.games_on(league, now - timedelta(days=1), days=8)) or []
                 ev["teams"] = list(teams)
                 espn_games_that_day = that_day
                 espn_note += (f" (looked for {teams[0]!r} and {teams[1]!r})")

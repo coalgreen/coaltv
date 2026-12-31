@@ -247,20 +247,32 @@ def _matches(team: str, competitor: dict, league: str | None = None) -> bool:
     return False
 
 
-def games_on(league: str, around: datetime) -> list[str] | None:
-    """ESPN's games for the league on that (Eastern) day, as names; None if ESPN didn't answer."""
+def games_on(league: str, around: datetime, days: int = 1) -> list[str] | None:
+    """ESPN's games for the league on that (Eastern) day, or that many days from it, as names; None if ESPN
+    didn't answer."""
     if league not in LEAGUES:
         return None
-    events = scoreboard(league, around.astimezone(EASTERN).strftime("%Y%m%d"))
-    if events is None:
-        return None
-    return [e.get("name") or e.get("shortName") or "" for e in events]
+    names, answered = [], False
+    for offset in range(days):
+        day = (around.astimezone(EASTERN) + timedelta(days=offset)).strftime("%Y%m%d")
+        events = scoreboard(league, day)
+        if events is None:
+            continue
+        answered = True
+        names += [e.get("name") or e.get("shortName") or "" for e in events]
+    return names if answered else None
 
 
-def find_game(league: str, teams: tuple[str, str], around: datetime) -> Game | None:
-    """The ESPN game between these teams nearest the time in the name (same Eastern day, or one either side)."""
+def find_game(league: str, teams: tuple[str, str], around: datetime, dated: bool = True) -> Game | None:
+    """The ESPN game between these teams nearest the time in the name (same Eastern day, or one either side).
+
+    With dated=False the name had only a time ("1pm Saints at Falcons"), so the day is a guess: the whole
+    coming week is searched (yesterday through 6 days ahead), preferring a game at the name's time of day,
+    then the soonest."""
     if league not in LEAGUES:
         return None
+    if not dated:
+        return _find_undated(league, teams, around)
     best = None
     day0 = around.astimezone(EASTERN).date()
     for offset in (0, -1, 1):
@@ -283,6 +295,34 @@ def find_game(league: str, teams: tuple[str, str], around: datetime) -> Game | N
                 best = (distance, _game_from(e, start))
         if best and best[0] < timedelta(hours=12):
             break   # found it on the expected day; skip the neighbours
+    return best[1] if best else None
+
+
+def _pairs(e: dict, teams: tuple[str, str], league: str) -> bool:
+    comps = ((e.get("competitions") or [{}])[0].get("competitors")) or []
+    if len(comps) != 2:
+        return False
+    a, b = teams
+    return ((_matches(a, comps[0], league) and _matches(b, comps[1], league)) or
+            (_matches(a, comps[1], league) and _matches(b, comps[0], league)))
+
+
+def _find_undated(league: str, teams: tuple[str, str], around: datetime) -> Game | None:
+    today = datetime.now(timezone.utc).astimezone(EASTERN).date()
+    want = around.astimezone(EASTERN)
+    want_minutes = want.hour * 60 + want.minute
+    best = None
+    for offset in range(-1, 7):
+        day = today + timedelta(days=offset)
+        for e in scoreboard(league, day.strftime("%Y%m%d")) or []:
+            start = _parse_date(e.get("date"))
+            if not start or not _pairs(e, teams, league):
+                continue
+            local = start.astimezone(EASTERN)
+            off_clock = abs(local.hour * 60 + local.minute - want_minutes) > 20
+            key = (off_clock, abs(offset) if offset >= 0 else 1.5)   # right time first, then soonest
+            if best is None or key < best[0]:
+                best = (key, _game_from(e, start))
     return best[1] if best else None
 
 
