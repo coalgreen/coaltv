@@ -26,6 +26,7 @@ _FEED = re.compile(r"\(([^()]*\b(?:feed|spanish|espanol|español|alt|alternate|c
 _FEED_BEFORE = re.compile(r"^(.*(?:\bfeed\b|\bspanish\b|\bespa[nñ]ol\b|\balt\b|\balternate\b|cast\b|\bradio\b|\bshow\b"
                           r"|\bfield pass\b|\bwatch party\b).*?)(?::|\s+[-\u2013\u2014])\s+(?=.*(?:\bvs?\b|\bat\b|@))", re.IGNORECASE)
 PAD = timedelta(hours=2)
+OVERRUN = timedelta(hours=2)      # room past an ESPN game's expected end, for apps that refresh the guide rarely
 
 
 @dataclass
@@ -42,6 +43,7 @@ class Plan:
     league: str | None = None
     match_title: str = ""           # the title as read from the name (for pictures)
     entry: tuple | None = None      # the provider's guide entry for this game, if one was found
+    until: datetime | None = None   # not final: how long past its expected end the title stays up
     espn_reason: str = ""           # why there's no ESPN match, in words
 
 
@@ -135,4 +137,4 @@ def plan(event: dummy.Event, channel_name: str, group_name: str, provider_entrie
 
     return Plan(title=title, desc=desc, start=start, end=end, final=final, game=game, title_from=title_from,
                 timing_from=timing_from, desc_from=desc_from, league=league, match_title=event.title, entry=entry,
-                espn_reason=reason)
+                until=end + OVERRUN if game else start + dummy.UNCONFIRMED, espn_reason=reason)

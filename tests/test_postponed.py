@@ -40,7 +40,7 @@ def _on(monkeypatch, events, now, at):
                         True, "UTC")
     blocks = dummy.programmes_for(NAME, dummy.Event(p.title, p.start, "x"), DEFAULT_SETTINGS, now - timedelta(hours=12),
                                   now + timedelta(days=5), "UTC", end=p.end, final=p.final, desc=p.desc,
-                                  off=p.game.off if p.game else "")
+                                  off=p.game.off if p.game else "", until=p.until)
     assert all(a[1] == b[0] for a, b in zip(blocks, blocks[1:]))
     return next(t for s, e, t, _ in blocks if s <= at < e)
 

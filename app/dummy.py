@@ -269,14 +269,19 @@ def fmt_local(dt: datetime, display_tz: str) -> str:
     return local.strftime("%a %b %-d, %-I:%M %p %Z")
 
 
+UNCONFIRMED = timedelta(hours=12)     # how long after its start a game nobody can confirm stays in the guide
+
+
 def programmes_for(channel_name: str, event: Event | None, settings: dict, window_start: datetime,
                    window_end: datetime, display_tz: str, end: datetime | None = None,
-                   final: bool = False, desc: str | None = None, off: str = "") -> list[tuple[datetime, datetime, str, str]]:
+                   final: bool = False, desc: str | None = None, off: str = "",
+                   until: datetime | None = None) -> list[tuple[datetime, datetime, str, str]]:
     """Returns (start, stop, title, description) blocks covering the window.
 
     `end` is when the event ends (default: its start plus the dummy length). "Ended: <event>" is shown only
-    when `final` says it's known to be over (ESPN), followed by the channel's plain name. Until then the
-    event's own title stays up after its expected end: the name still lists it, so it may still be on."""
+    when `final` says it's known to be over (ESPN), followed by the channel's plain name. Otherwise
+    the event's own title stays up after its expected end, in case it's still on, but only to `until`
+    (default: UNCONFIRMED after its start)."""
     out = []
     if event is not None:
         duration = timedelta(minutes=int(settings.get("dummy_duration_min") or 180))
@@ -306,13 +311,16 @@ def programmes_for(channel_name: str, event: Event | None, settings: dict, windo
                 if ended_until > window_start:
                     out.append((max(end, window_start), ended_until, f"Ended: {event.title}", f"Started {when}"))
                 cursor = max(ended_until, window_start)
+            else:
+                # Not known to be over: it may be running long, or the time in the name may be off.
+                until = min(max(until or start + UNCONFIRMED, end), window_end)
+                if until > cursor:
+                    out.append((cursor, until, event.title, f"Started {when}" + (f"\n{desc}" if desc else "")))
+                    cursor = until
             # Then the channel's plain name ("NCAAF 03") until its next game is in the name.
             block = timedelta(minutes=max(15, int(settings.get("dummy_fallback_block_min") or 120)))
-            if final:
-                filler = base_name(channel_name, settings.get("dummy_title_cleanup") or "")
-                text = "Nothing listed for this channel yet"
-            else:
-                filler, text = event.title, f"Started {when}" + (f"\n{desc}" if desc else "")
+            filler = base_name(channel_name, settings.get("dummy_title_cleanup") or "")
+            text = "Nothing listed for this channel yet"
             while cursor < window_end:
                 out.append((cursor, min(cursor + block, window_end), filler, text))
                 cursor += block

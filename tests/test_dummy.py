@@ -41,7 +41,8 @@ def test_programme_blocks_cover_event():
     blocks = programmes_for("PPV 01", ev, DEFAULT_SETTINGS, start, end, "America/Phoenix")
     titles = [b[2] for b in blocks]
     assert titles[:2] == ["Upcoming: UFC 300", "UFC 300"]
-    assert set(titles[2:]) == {"UFC 300"}         # not known to be over: the name still lists it
+    assert titles[2] == "UFC 300" and set(titles[3:]) == {"No event scheduled"}
+    assert blocks[2][1] - blocks[1][0] == timedelta(hours=12)      # not known to be over: 12 hours at most
     assert blocks[1][1] - blocks[1][0] == timedelta(minutes=180)
 
 
@@ -103,7 +104,7 @@ def test_after_the_game_plain_name():
     assert titles[:2] == ["Upcoming: Cincinnati Bengals vs. Indianapolis Colts",
                           "Cincinnati Bengals vs. Indianapolis Colts"]
     assert blocks[2][0] == blocks[1][1]                                  # no hole right after the game
-    assert set(titles[2:]) == {"Cincinnati Bengals vs. Indianapolis Colts"}      # not known to be over
+    assert titles[2] == titles[1] and set(titles[3:]) == {"NFL Game Pass 01"}
     final = programmes_for(name, ev, DEFAULT_SETTINGS, start, end, "America/Phoenix", final=True)
     assert final[2][2].startswith("Ended: ") and {b[2] for b in final[3:]} == {"NFL Game Pass 01"}
     assert blocks[-1][1] == end and all(a[1] == b[0] for a, b in zip(blocks, blocks[1:]))   # no gaps

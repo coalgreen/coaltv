@@ -323,12 +323,13 @@ def build_epg(conn: sqlite3.Connection, now: datetime | None = None) -> dict:
             end = None
             final = False
             off = ""
+            until = None
             desc = None
             if event:
                 p = eventguide.plan(event, r["name"], r["group_name"], provider_entries.get(tid), settings, leagues,
                                     placeholders, now, use_espn, config.DISPLAY_TZ)
                 event = dataclasses.replace(event, title=p.title, start=p.start)
-                end, final, desc = p.end, p.final, p.desc
+                end, final, desc, until = p.end, p.final, p.desc, p.until
                 event_sources[p.title_from] += 1
                 game = p.game
                 off = game.off if game else ""
@@ -343,7 +344,7 @@ def build_epg(conn: sqlite3.Connection, now: datetime | None = None) -> dict:
                 if game and (game.state == "in" or (game.state == "pre" and p.start - now < timedelta(hours=1))):
                     live_games += 1
             blocks = dummy.programmes_for(r["name"], event, settings, window_start, dummy_end, config.DISPLAY_TZ,
-                                          end=end, final=final, desc=desc, off=off)
+                                          end=end, final=final, desc=desc, off=off, until=until)
             filled = 0
             for start, stop, title, desc in blocks:
                 for gap_start, gap_end in gaps:
