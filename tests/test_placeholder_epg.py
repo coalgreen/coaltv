@@ -165,9 +165,9 @@ def test_undrawable_provider_entries_dont_count(env, tmp_path):  # noqa: F811
             (5, 1, "NCAAF 05: Texas vs Oregon @ 30 Dec 07:00 PM ET", "n5")]))
         output.build_epg(conn, now=now)
     tree = ET.parse(tmp_path / "out" / "epg.xml")
-    # No ESPN here: the name's 1:00 PM (Phoenix) plus the 6-hour fallback, then the plain name.
+    # No ESPN here: the name's 1:00 PM (Phoenix) plus the 6-hour fallback; after that it isn't known to be over, so it stays.
     assert _at(tree, "p1.2", now) == "Penn State vs. #24 Kentucky"
-    assert _at(tree, "p1.2", now + timedelta(minutes=30)) == "NCAAF 02"
+    assert _at(tree, "p1.2", now + timedelta(minutes=30)) == "Penn State vs. #24 Kentucky"
     assert _at(tree, "p1.3", now) == "College Football Playoff: No. 7 Miami vs. No. 2 Utah"
     assert _at(tree, "p1.5", now) == "Bowl Game: Texas at Oregon"                           # provider's own
     assert _at(tree, "p1.5", now + timedelta(hours=3)) is not None                          # and filled after
@@ -200,7 +200,7 @@ def test_provider_game_entry_near_named_time_is_kept_and_holes_filled(env, tmp_p
     assert _at(tree, "p1.3", now) == "Utah vs. Miami"
     assert _at(tree, "p1.3", named - timedelta(hours=2)) == "Upcoming: Utah vs. Miami"
     assert _at(tree, "p1.3", named + timedelta(minutes=30)) == "Upcoming: Utah vs. Miami"   # provider's kickoff
-    assert _at(tree, "p1.3", named + timedelta(hours=6)) == "NCAAF 03"                       # plain name after
+    assert _at(tree, "p1.3", named + timedelta(hours=6)) == "Utah vs. Miami"                 # not known to be over
     assert stats["event_titles"]["provider"] == 1
     spans = sorted((p.get("start"), p.get("stop")) for p in tree.findall("programme") if p.get("channel") == "p1.3")
     assert all(a[1] <= b[0] for a, b in zip(spans, spans[1:]))                           # no overlaps

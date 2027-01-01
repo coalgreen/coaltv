@@ -22,6 +22,9 @@ NOT_A_GAME = {"signing off", "sign off", "off air", "offline", "closed", "coming
 _NOT_A_GAME_START = ("no event", "nothing ", "no game", "no live", "off air")
 _FEED = re.compile(r"\(([^()]*\b(?:feed|spanish|espanol|español|alt|alternate|cast|radio|megacast|watch party)\b"
                    r"[^()]*)\)\s*$", re.IGNORECASE)
+# The same, written in front of the matchup: "SkyCast+: #8 BYU vs. ...", "Field Pass with the Pat McAfee Show - #8 ..."
+_FEED_BEFORE = re.compile(r"^(.*(?:\bfeed\b|\bspanish\b|\bespa[nñ]ol\b|\balt\b|\balternate\b|cast\b|\bradio\b|\bshow\b"
+                          r"|\bfield pass\b|\bwatch party\b).*?)(?::|\s+[-\u2013\u2014])\s+(?=.*(?:\bvs?\b|\bat\b|@))", re.IGNORECASE)
 PAD = timedelta(hours=2)
 
 
@@ -44,6 +47,9 @@ class Plan:
 
 def feed_tag(title: str) -> str:
     m = _FEED.search(title or "")
+    if m:
+        return f"({m.group(1).strip()})"
+    m = _FEED_BEFORE.match(title or "")
     return f"({m.group(1).strip()})" if m else ""
 
 

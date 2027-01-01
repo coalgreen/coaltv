@@ -103,9 +103,9 @@ def test_guide_follows_espn(env, tmp_path, espn):  # noqa: F811
     assert _at(tree, "p1.3", now + timedelta(minutes=55)) == game3           # kept on past now
     assert _at(tree, "p1.3", datetime(2026, 12, 31, 0, 0, tzinfo=timezone.utc)).startswith("Upcoming")  # ESPN kickoff 00:30Z
     assert _at(tree, "p1.2", now) == "Ended: Penn State Nittany Lions at Kentucky Wildcats"   # ESPN says final
-    # Not on ESPN: name time (7 PM ET = 00:00Z) + 6 h, and no "Ended" after.
+    # Not on ESPN: name time (7 PM ET = 00:00Z) + 6 h, then still the game: nothing said it ended.
     assert _at(tree, "p1.9", datetime(2026, 12, 31, 5, 50, tzinfo=timezone.utc)) == "Texas vs Oregon"
-    assert _at(tree, "p1.9", datetime(2026, 12, 31, 6, 10, tzinfo=timezone.utc)) == "NCAAF 09"
+    assert _at(tree, "p1.9", datetime(2026, 12, 31, 6, 10, tzinfo=timezone.utc)) == "Texas vs Oregon"
     titles9 = {p.findtext("title") for p in tree.findall("programme") if p.get("channel") == "p1.9"}
     assert not any(t.startswith("Ended") for t in titles9)
     assert stats["live_games"] == 1

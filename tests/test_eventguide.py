@@ -80,7 +80,7 @@ def test_espn_title_details_and_timing(env, tmp_path, espn):  # noqa: F811
     assert desc.splitlines()[1] == "Caesars Superdome. On Fox."             # provider's description too
     # Live past the provider's 8:30 "Signing Off": ESPN kickoff 5:30 + 4 h for college football
     assert _at(tree, "p1.3", H(4, 30))[0] == "No. 7 Miami Hurricanes vs. No. 2 Utah Utes"
-    assert _at(tree, "p1.3", H(5, 30))[0] == "NCAAF 03"                     # plain name, not "Signing Off"
+    assert _at(tree, "p1.3", H(5, 30))[0] == "No. 7 Miami Hurricanes vs. No. 2 Utah Utes"   # not final yet, not "Signing Off"
     assert _at(tree, "p1.3", H(0, 30))[0].startswith("Upcoming: No. 7 Miami")   # before ESPN's kickoff
     titles = {p.findtext("title") for p in tree.findall("programme") if p.get("channel") == "p1.3"}
     assert "Signing Off" not in titles
@@ -112,7 +112,7 @@ def test_event_espn_doesnt_have_uses_provider_entry(env, tmp_path):  # noqa: F81
     assert _at(tree, "p1.9", H(2))[0] == "UFC 300: Pereira vs. Hill"
     assert _at(tree, "p1.9", H(2))[1] == "Main card from Las Vegas"
     assert _at(tree, "p1.9", H(1))[0] == "Upcoming: UFC 300: Pereira vs. Hill"   # "No Event Today" ignored
-    assert _at(tree, "p1.9", H(7))[0] == "PPV 01"                                  # "Signing Off" ignored
+    assert _at(tree, "p1.9", H(7))[0] == "UFC 300: Pereira vs. Hill"               # "Signing Off" ignored
     assert stats["event_titles"]["provider"] == 1
 
 

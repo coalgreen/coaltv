@@ -156,6 +156,19 @@ def _pick_year(month: int, day: int, now_local: datetime) -> int | None:
     return best[1] if best else None
 
 
+def _splits_a_number(m: re.Match) -> bool:
+    """True if a date or time part is only some of the digits of a longer number. "1 Jan 11:00 AM" fits the
+    "Jan 21 7PM" rule as day 1, hour 1:00 by cutting the 11 in half; that's never what the name means."""
+    text = m.string
+    for part in ("month", "day", "year", "hour", "minute"):
+        if part not in m.re.groupindex or m.group(part) is None:
+            continue
+        a, b = m.span(part)
+        if (a > 0 and text[a - 1].isdigit()) or (b < len(text) and text[b].isdigit()):
+            return True
+    return False
+
+
 def parse_event(name: str, rules, settings: dict, now: datetime | None = None) -> Event | None:
     now = now or datetime.now(timezone.utc)
     source_tz = settings.get("dummy_source_tz") or "America/New_York"
@@ -169,7 +182,7 @@ def parse_event(name: str, rules, settings: dict, now: datetime | None = None) -
             m = re.search(rule["pattern"], name, flags=re.IGNORECASE)
         except re.error:
             continue
-        if not m:
+        if not m or _splits_a_number(m):
             continue
         g = {k: v for k, v in m.groupdict().items() if v is not None}
         if "hour" not in g:
@@ -235,7 +248,8 @@ def programmes_for(channel_name: str, event: Event | None, settings: dict, windo
     """Returns (start, stop, title, description) blocks covering the window.
 
     `end` is when the event ends (default: its start plus the dummy length). "Ended: <event>" is shown only
-    when `final` says it's known to be over (ESPN); otherwise the channel's plain name follows the event."""
+    when `final` says it's known to be over (ESPN), followed by the channel's plain name. Until then the
+    event's own title stays up after its expected end: the name still lists it, so it may still be on."""
     out = []
     if event is not None:
         duration = timedelta(minutes=int(settings.get("dummy_duration_min") or 180))
@@ -258,9 +272,13 @@ def programmes_for(channel_name: str, event: Event | None, settings: dict, windo
                 cursor = max(ended_until, window_start)
             # Then the channel's plain name ("NCAAF 03") until its next game is in the name.
             block = timedelta(minutes=max(15, int(settings.get("dummy_fallback_block_min") or 120)))
-            filler = base_name(channel_name, settings.get("dummy_title_cleanup") or "")
+            if final:
+                filler = base_name(channel_name, settings.get("dummy_title_cleanup") or "")
+                text = "Nothing listed for this channel yet"
+            else:
+                filler, text = event.title, f"Started {when}" + (f"\n{desc}" if desc else "")
             while cursor < window_end:
-                out.append((cursor, min(cursor + block, window_end), filler, "Nothing listed for this channel yet"))
+                out.append((cursor, min(cursor + block, window_end), filler, text))
                 cursor += block
         return out
 

@@ -62,12 +62,17 @@ def _clean_team(team: str) -> str:
     return team.strip(" -|:,.")
 
 
+_DASH = re.compile(r"\s+[-\u2013\u2014]\s+")
+
+
 def split_teams(title: str) -> tuple[str, str] | None:
     parts = _SPLIT.split(title or "", maxsplit=1)
     if len(parts) != 2:
         return None
     # A trailing "(NFL | 4k - SNF)" belongs to the whole title, so take it off before splitting the teams.
-    a, b = _clean_team(parts[0]), _clean_team(parts[1])
+    # So does a show name set off by a dash: "Field Pass with the Pat McAfee Show - #8 BYU vs. #1 Georgia".
+    a = _clean_team(_DASH.split(parts[0])[-1]) or _clean_team(parts[0])
+    b = _clean_team(_DASH.split(_TRAILING_PAREN.sub("", parts[1]))[0]) or _clean_team(parts[1])
     return (a, b) if a and b else None
 
 
