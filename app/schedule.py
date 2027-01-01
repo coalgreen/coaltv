@@ -385,4 +385,7 @@ def timing(event_start: datetime, league: str | None, game: Game | None, setting
         return start, max(end, start + timedelta(minutes=60)), True
     if game.state == "in":
         return start, max(start + length, now + STILL_ON), False
+    if start < now < start + timedelta(hours=12):
+        # Should have started, but ESPN says it hasn't (a delay): leave room for the whole game from now.
+        return start, now + length, False
     return start, start + length, False

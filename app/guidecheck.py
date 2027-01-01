@@ -157,7 +157,7 @@ def check(conn: sqlite3.Connection, channel_id: int, now: datetime | None = None
     if game_plan:
         verdict = (f"Game channel: CoalTV builds the guide around the game. Title from "
                    f"{names[game_plan.title_from]}; times from {names[game_plan.timing_from]}"
-                   + ("" if game_plan.timing_from != "name" else " (plus 6 hours)")
+                   + ("" if game_plan.timing_from != "name" else " (plus up to 12 hours)")
                    + (f"; description from {' and '.join(names[d] for d in game_plan.desc_from)}"
                       if game_plan.desc_from else "")
                    + ". The provider's other entries on this channel (placeholders, \"Signing Off\") aren't used.")

@@ -5,7 +5,7 @@
   <h2>Dummy guide</h2>
   <p class="muted">Channels with no guide data from the provider get a made-up guide. If the channel name contains an
     event and a time (like <code>PPV 01: UFC 300 12/21 7PM ET</code>), the guide shows "Upcoming: UFC 300" until it
-    starts, then the event (longer if it runs over), then "Ended" if ESPN says it's over, or the channel's plain name. Rules are tried top to bottom; the first match wins.</p>
+    starts, then the event, then "Ended" (games on ESPN) or the channel's plain name. Rules are tried top to bottom; the first match wins.</p>
 
   <div class="tester">
     <label>Try a channel name
@@ -60,8 +60,8 @@
     <label class="check"><input type="checkbox" name="espn_status" value="1" {{ 'checked' if settings.espn_status == '1' }}>
       Look up two-team games on ESPN for their real start time and live status</label>
     <p class="hint">For channels with a game in the name. Matched games get ESPN's title (with rankings), details
-      (round, venue, network, records) and times: on while ESPN says they're on, "Ended" only once final. Otherwise the
-      provider's guide entry for the game is used, and otherwise the name's time plus 6 hours. Uses the league list
+      (round, venue, network, records) and times: on while ESPN says they're on, then "Ended" (at the latest 1 hour after the usual length). Otherwise the
+      provider's guide entry for the game is used, and otherwise the name's time plus up to 12 hours. Uses the league list
       below.</p>
     <h3 class="sub">Matchup artwork</h3>
     <label>game-thumbs address <input name="gamethumbs_url" value="{{ settings.gamethumbs_url }}" placeholder="http://10.0.0.5:3000 (blank = off)" autocomplete="off">

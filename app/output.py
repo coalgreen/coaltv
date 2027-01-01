@@ -324,6 +324,7 @@ def build_epg(conn: sqlite3.Connection, now: datetime | None = None) -> dict:
             final = False
             off = ""
             until = None
+            game = None
             desc = None
             if event:
                 p = eventguide.plan(event, r["name"], r["group_name"], provider_entries.get(tid), settings, leagues,
@@ -344,7 +345,7 @@ def build_epg(conn: sqlite3.Connection, now: datetime | None = None) -> dict:
                 if game and (game.state == "in" or (game.state == "pre" and p.start - now < timedelta(hours=1))):
                     live_games += 1
             blocks = dummy.programmes_for(r["name"], event, settings, window_start, dummy_end, config.DISPLAY_TZ,
-                                          end=end, final=final, desc=desc, off=off, until=until)
+                                          end=end, final=final, desc=desc, off=off, until=until, then_ended=game is not None)
             filled = 0
             for start, stop, title, desc in blocks:
                 for gap_start, gap_end in gaps:

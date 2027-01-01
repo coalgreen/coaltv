@@ -275,13 +275,14 @@ UNCONFIRMED = timedelta(hours=12)     # how long after its start a game nobody c
 def programmes_for(channel_name: str, event: Event | None, settings: dict, window_start: datetime,
                    window_end: datetime, display_tz: str, end: datetime | None = None,
                    final: bool = False, desc: str | None = None, off: str = "",
-                   until: datetime | None = None) -> list[tuple[datetime, datetime, str, str]]:
+                   until: datetime | None = None, then_ended: bool = False) -> list[tuple[datetime, datetime, str, str]]:
     """Returns (start, stop, title, description) blocks covering the window.
 
     `end` is when the event ends (default: its start plus the dummy length). When `final` says it's known to be
     over (ESPN), "Ended: <event>" stays up until the provider renames the channel. Otherwise the event's own title
     stays up after its expected end, in case it's still on, but only to `until` (default: UNCONFIRMED after its
-    start), followed by the channel's plain name."""
+    start), followed by the channel's plain name, or with `then_ended` by "Ended: <event>". That puts
+    "Ended" in the guide ahead of time, so an app that hasn't refreshed since before the game still shows it."""
     out = []
     if event is not None:
         duration = timedelta(minutes=int(settings.get("dummy_duration_min") or 180))
@@ -292,6 +293,9 @@ def programmes_for(channel_name: str, event: Event | None, settings: dict, windo
             # Postponed or canceled with no new date yet: say so, with no "Upcoming" or "Ended".
             return [(window_start, window_end, f"{off}: {event.title}",
                      f"Was set for {when}" + (f"\n{desc}" if desc else ""))]
+        if not final:
+            # Not known to be over: it may run long, or the time in the name may be off. Leave room.
+            end = max(until or start + UNCONFIRMED, end)
         if start > window_start:
             out.append((window_start, min(start, window_end), f"Upcoming: {event.title}",
                         f"Starts {when}" + (f"\n{desc}" if desc else "")))
@@ -300,16 +304,11 @@ def programmes_for(channel_name: str, event: Event | None, settings: dict, windo
                         desc or f"{channel_name} - {when}"))
         if end < window_end:
             cursor = max(end, window_start)
-            if final:
-                # Known to be over: one long "Ended", like "Upcoming", until the provider puts the next game in
+            if final or then_ended:
+                # Over, or should be by then: one long "Ended", like "Upcoming", until the provider puts the next game in
                 # the channel's name.
                 out.append((cursor, window_end, f"Ended: {event.title}", f"Started {when}"))
                 return out
-            # Not known to be over: it may be running long, or the time in the name may be off.
-            until = min(max(until or start + UNCONFIRMED, end), window_end)
-            if until > cursor:
-                out.append((cursor, until, event.title, f"Started {when}" + (f"\n{desc}" if desc else "")))
-                cursor = until
             # Then the channel's plain name ("NCAAF 03") until its next game is in the name.
             filler = base_name(channel_name, settings.get("dummy_title_cleanup") or "")
             text = "Nothing listed for this channel yet"

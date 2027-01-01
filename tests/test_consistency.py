@@ -108,10 +108,12 @@ def test_new_years_day_guide_hour_by_hour(env, tmp_path, monkeypatch, espn):  # 
                     assert on[0].startswith("Ended: ") and team in on[0], (name, now, on)
                 else:
                     assert team in on[0] and ":" not in on[0].split("vs")[0].replace("Playoff:", "").replace("SkyCast+:", ""), (name, now, on)
-                if not over:          # up until well after it should be over, then gone: never all night
-                    last = max(e for _, e, t in blocks if team in t)
-                    assert start + timedelta(hours=6) <= last <= start + timedelta(hours=12, minutes=10), (name, now, last)
-                    assert all(team in t for s, _, t in blocks if s < last), (name, now, blocks)
+                if not over:          # one block for the game, past its usual length; then over: never all night
+                    game = [(s, e) for s, e, t in blocks if team in t and not t.startswith(("Upcoming", "Ended"))]
+                    assert len(game) == 1 and game[0][1] >= start + timedelta(hours=5), (name, now, blocks)
+                    assert game[0][1] <= start + timedelta(hours=7 if espn else 12, minutes=10), (name, now, game)
+                    after = {t for s, _, t in blocks if s >= game[0][1]}
+                    assert all(t.startswith("Ended: ") for t in after) if espn else after <= {name[:8]}, (name, now, after)
 
 
 def test_alternate_broadcasts_keep_their_name():

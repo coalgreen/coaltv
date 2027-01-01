@@ -77,4 +77,36 @@ def test_ended_stays_until_the_channel_is_renamed(env, tmp_path, monkeypatch):  
     now = datetime(2027, 1, 3, 9, tzinfo=timezone.utc)
     tree = build("NFL Game Pass 01: New Orleans Saints vs Atlanta Falcons @ Jan 3 01:00 PM ET", now)
     assert _at(tree, "p1.1", now)[0] == "Upcoming: New Orleans Saints at Atlanta Falcons"
-    assert not [p for p in tree.findall("programme") if "Ended" in p.findtext("title")]
+    assert not [p for p in tree.findall("programme") if "Ravens" in p.findtext("title")]
+
+
+def test_an_app_that_never_refreshes_still_sees_ended(env, tmp_path, monkeypatch):  # noqa: F811
+    """One guide download before kickoff has to be right on its own, like a cable guide."""
+    from app import config
+    from tests.test_eventguide import _at
+    monkeypatch.setattr(schedule, "scoreboard", lambda league, day: [_ev(KICK)] if day == "20270101" else [])
+    db, sync, output = env
+    morning = KICK - timedelta(hours=9)
+    with db.db() as conn:
+        sync.apply_lineup(conn, provider(conn), cats("USA | NCAAF"), streams([(5, 1, OLD_NAME, "")]))
+        output.build_epg(conn, now=morning)
+    tree = ET.parse(config.OUT_DIR / output.EPG_FILE)
+    for hours, want in [(-9, f"Upcoming: {TITLE}"), (-1, f"Upcoming: {TITLE}"), (0, TITLE), (3, TITLE), (4.9, TITLE),
+                        (5, f"Ended: {TITLE}"), (12, f"Ended: {TITLE}"), (24, f"Ended: {TITLE}")]:
+        assert _at(tree, "p1.5", KICK + timedelta(hours=hours))[0] == want, hours
+    assert len(tree.findall("programme")) == 3
+
+
+def test_a_late_start_isnt_called_ended(env, tmp_path, monkeypatch):  # noqa: F811
+    """Kickoff time has passed but ESPN still says it hasn't started (weather): never "Ended"."""
+    from app import config
+    from tests.test_eventguide import _at
+    monkeypatch.setattr(schedule, "scoreboard", lambda league, day: [_ev(KICK)] if day == "20270101" else [])
+    db, sync, output = env
+    with db.db() as conn:
+        sync.apply_lineup(conn, provider(conn), cats("USA | NCAAF"), streams([(5, 1, OLD_NAME, "")]))
+        for hours in (1, 4, 6, 9):
+            now = KICK + timedelta(hours=hours)
+            output.build_epg(conn, now=now)
+            tree = ET.parse(config.OUT_DIR / output.EPG_FILE)
+            assert _at(tree, "p1.5", now)[0] == _at(tree, "p1.5", now + timedelta(hours=4))[0] == TITLE

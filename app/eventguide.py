@@ -26,7 +26,7 @@ _FEED = re.compile(r"\(([^()]*\b(?:feed|spanish|espanol|español|alt|alternate|c
 _FEED_BEFORE = re.compile(r"^(.*(?:\bfeed\b|\bspanish\b|\bespa[nñ]ol\b|\balt\b|\balternate\b|cast\b|\bradio\b|\bshow\b"
                           r"|\bfield pass\b|\bwatch party\b).*?)(?::|\s+[-\u2013\u2014])\s+(?=.*(?:\bvs?\b|\bat\b|@))", re.IGNORECASE)
 PAD = timedelta(hours=2)
-OVERRUN = timedelta(hours=2)      # room past an ESPN game's expected end, for apps that refresh the guide rarely
+OVERRUN = timedelta(hours=1)      # room past an ESPN game's expected end before the guide says "Ended"
 
 
 @dataclass
