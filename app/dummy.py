@@ -271,7 +271,7 @@ def fmt_local(dt: datetime, display_tz: str) -> str:
 
 def programmes_for(channel_name: str, event: Event | None, settings: dict, window_start: datetime,
                    window_end: datetime, display_tz: str, end: datetime | None = None,
-                   final: bool = False, desc: str | None = None) -> list[tuple[datetime, datetime, str, str]]:
+                   final: bool = False, desc: str | None = None, off: str = "") -> list[tuple[datetime, datetime, str, str]]:
     """Returns (start, stop, title, description) blocks covering the window.
 
     `end` is when the event ends (default: its start plus the dummy length). "Ended: <event>" is shown only
@@ -283,6 +283,15 @@ def programmes_for(channel_name: str, event: Event | None, settings: dict, windo
         start = event.start
         end = end or event.start + duration
         when = fmt_local(start, display_tz)
+        if off:
+            # Postponed or canceled with no new date yet: say so, with no "Upcoming" or "Ended".
+            block = timedelta(minutes=max(15, int(settings.get("dummy_fallback_block_min") or 120)))
+            cursor = window_start
+            while cursor < window_end:
+                out.append((cursor, min(cursor + block, window_end), f"{off}: {event.title}",
+                            f"Was set for {when}" + (f"\n{desc}" if desc else "")))
+                cursor += block
+            return out
         if start > window_start:
             out.append((window_start, min(start, window_end), f"Upcoming: {event.title}",
                         f"Starts {when}" + (f"\n{desc}" if desc else "")))

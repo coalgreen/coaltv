@@ -17,6 +17,8 @@ the channel's plain name. Until then the game's title stays up. CoalTV decides w
   leagues...): title with rankings ("No. 7 Miami Hurricanes vs. No. 2 Utah Utes"), details (round, venue, network,
   records) and real times. The game stays on while ESPN says it's in progress; the guide is rebuilt every 10
   minutes while a game is on.
+  A postponed game moves to its new date once ESPN lists it (up to a week out); until then the guide says
+  "Postponed: ...".
 - *The provider's guide entry for the game*, when ESPN doesn't have it (UFC, boxing...): its title, description
   and times. Its description is also added under ESPN's details.
 - *The channel name* when neither has it: the name's time plus 6 hours.

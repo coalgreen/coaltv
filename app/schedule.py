@@ -77,6 +77,7 @@ class Game:
     venue: str = ""      # "State Farm Stadium, Glendale, AZ"
     networks: str = ""   # "ESPN"
     headline: str = ""   # "CFP Quarterfinal - Fiesta Bowl"
+    off: str = ""        # "Postponed" or "Canceled": listed, but not being played at this time
 
 
 def _team(c: dict) -> Team:
@@ -87,6 +88,19 @@ def _team(c: dict) -> Team:
     return Team(name=t.get("displayName") or t.get("shortDisplayName") or "",
                 rank=rank if isinstance(rank, int) and 0 < rank <= 25 else None,
                 record=overall or (records[0].get("summary") if records else "") or "")
+
+
+def _off(e: dict) -> str:
+    """ESPN gives a postponed or canceled game the state "post", the same as a finished one."""
+    status = (e.get("status") or {}).get("type") or {}
+    words = f"{status.get('name') or ''} {status.get('detail') or ''} {status.get('description') or ''}".lower()
+    if status.get("completed"):
+        return ""
+    if "postpone" in words:
+        return "Postponed"
+    if "cancel" in words:
+        return "Canceled"
+    return ""
 
 
 def _game_from(e: dict, start: datetime) -> Game:
@@ -104,7 +118,7 @@ def _game_from(e: dict, start: datetime) -> Game:
                 detail=status.get("detail") or status.get("description") or "", name=e.get("name") or "",
                 espn_id=str(e.get("id") or ""), away=_team(away), home=_team(home),
                 neutral=bool(comp.get("neutralSite")), venue=where,
-                networks=networks or comp.get("broadcast") or "", headline=headline)
+                networks=networks or comp.get("broadcast") or "", headline=headline, off=_off(e))
 
 
 def title(game: Game) -> str:
@@ -273,6 +287,19 @@ def find_game(league: str, teams: tuple[str, str], around: datetime, dated: bool
         return None
     if not dated:
         return _find_undated(league, teams, around)
+    game = _find_dated(league, teams, around)
+    if game and not game.off:
+        return game
+    # Postponed, or no longer on ESPN's schedule around that day: look for its new date in the coming week.
+    # Not for names over a week old; by then the teams' next meeting isn't the game in the name.
+    if around > datetime.now(timezone.utc) - timedelta(days=7):
+        moved = _find_undated(league, teams, around)
+        if moved and not moved.off and moved.start > around - timedelta(hours=36):
+            return moved
+    return game
+
+
+def _find_dated(league: str, teams: tuple[str, str], around: datetime) -> Game | None:
     best = None
     day0 = around.astimezone(EASTERN).date()
     for offset in (0, -1, 1):
@@ -291,9 +318,10 @@ def find_game(league: str, teams: tuple[str, str], around: datetime, dated: bool
             distance = abs(start - around)
             if distance > timedelta(hours=36):
                 continue
-            if best is None or distance < best[0]:
-                best = (distance, _game_from(e, start))
-        if best and best[0] < timedelta(hours=12):
+            key = (bool(_off(e)), distance)          # a game that's on beats a postponed listing of it
+            if best is None or key < best[0]:
+                best = (key, _game_from(e, start))
+        if best and not best[1].off and best[0][1] < timedelta(hours=12):
             break   # found it on the expected day; skip the neighbours
     return best[1] if best else None
 
@@ -320,7 +348,7 @@ def _find_undated(league: str, teams: tuple[str, str], around: datetime) -> Game
                 continue
             local = start.astimezone(EASTERN)
             off_clock = abs(local.hour * 60 + local.minute - want_minutes) > 20
-            key = (off_clock, abs(offset) if offset >= 0 else 1.5)   # right time first, then soonest
+            key = (bool(_off(e)), off_clock, abs(offset) if offset >= 0 else 1.5)   # right time first, then soonest
             if best is None or key < best[0]:
                 best = (key, _game_from(e, start))
     return best[1] if best else None
@@ -348,6 +376,8 @@ def timing(event_start: datetime, league: str | None, game: Game | None, setting
         return event_start, event_start + max(fallback_length(settings), game_length(league, settings)), False
     length = game_length(league, settings)
     start = game.start
+    if game.off:
+        return start, start + length, False
     if game.completed or game.state == "post":
         # Over. When it ended exactly isn't in the scoreboard: if we're still inside the expected length,
         # it ended about now; otherwise it ran its expected length.

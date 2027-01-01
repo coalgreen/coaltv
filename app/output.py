@@ -322,6 +322,7 @@ def build_epg(conn: sqlite3.Connection, now: datetime | None = None) -> dict:
             used_art = used_art or bool(pic)
             end = None
             final = False
+            off = ""
             desc = None
             if event:
                 p = eventguide.plan(event, r["name"], r["group_name"], provider_entries.get(tid), settings, leagues,
@@ -330,18 +331,19 @@ def build_epg(conn: sqlite3.Connection, now: datetime | None = None) -> dict:
                 end, final, desc = p.end, p.final, p.desc
                 event_sources[p.title_from] += 1
                 game = p.game
+                off = game.off if game else ""
                 games.append({
                     "channel_id": r["id"], "channel": r["name"], "group": r["group_name"], "provider": r["label"],
                     "title": p.title, "start": p.start.isoformat(), "end": p.end.isoformat(), "final": p.final,
                     "state": game.state if game else None, "detail": game.detail if game else "",
                     "title_from": p.title_from, "timing_from": p.timing_from, "league": p.league,
-                    "espn_reason": p.espn_reason,
+                    "espn_reason": p.espn_reason, "off": off,
                     "thumb": pic["thumb"] if pic else None,
                 })
                 if game and (game.state == "in" or (game.state == "pre" and p.start - now < timedelta(hours=1))):
                     live_games += 1
             blocks = dummy.programmes_for(r["name"], event, settings, window_start, dummy_end, config.DISPLAY_TZ,
-                                          end=end, final=final, desc=desc)
+                                          end=end, final=final, desc=desc, off=off)
             filled = 0
             for start, stop, title, desc in blocks:
                 for gap_start, gap_end in gaps:

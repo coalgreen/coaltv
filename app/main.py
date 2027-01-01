@@ -375,7 +375,9 @@ async def games_page(request: Request):
     games = []
     for g in service.last_build.get("games") or []:
         start, end = datetime.fromisoformat(g["start"]), datetime.fromisoformat(g["end"])
-        if g["state"] == "in" or (g["state"] is None and start <= now < end):
+        if g.get("off"):
+            when = "done" if end <= now - timedelta(hours=12) else "upcoming"
+        elif g["state"] == "in" or (g["state"] is None and start <= now < end):
             when = "live"
         elif g["final"] or g["state"] == "post" or end <= now:
             when = "done"
