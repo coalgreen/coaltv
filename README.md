@@ -11,10 +11,9 @@ new event groups through automatically.
 - **Connection warnings.** Set each provider's max connections; the dashboard shows how many are in use right now
   and can send a phone notification (Home Assistant, ntfy or Discord) when one is full.
 - **Game channels.** Channels with a game and time in the name ("NCAAF 03: Miami vs Utah @ 30 Dec 06:30 PM ET")
-get a guide CoalTV builds around the game: "Upcoming", the game, then, only once ESPN says it's over, "Ended" and
-the channel's plain name. If it isn't known to be over, the
-game's title stays up for 2 hours past its expected end (ESPN games, which are extended while they're live) or 12
-hours after its start (games ESPN doesn't have). CoalTV decides when; the sources decide what:
+get a guide CoalTV builds around the game: "Upcoming", the game, then, only once ESPN says it's over, "Ended"
+until the provider renames the channel. If it isn't known to be over, the game's title stays up for 2 hours past its expected end (ESPN games, which are extended while they're live) or 12
+hours after its start (games ESPN doesn't have), then the channel's plain name. CoalTV decides when; the sources decide what:
 - *ESPN* (two-team games in a league from the league list: NFL, college football, NBA, NHL, MLB, big soccer
   leagues...): title with rankings ("No. 7 Miami Hurricanes vs. No. 2 Utah Utes"), details (round, venue, network,
   records) and real times. The game stays on while ESPN says it's in progress; the guide is rebuilt every 10

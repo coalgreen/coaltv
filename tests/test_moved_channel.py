@@ -41,3 +41,38 @@ def test_guide_follows_the_game_between_channels(env, tmp_path, monkeypatch):  #
     # New channel added, old one left with its old name: both point at the real kickoff
     g = build([(5, 1, OLD_NAME, ""), (99, 1, f"NCAAF 09: {NEW_NAME}", "")])
     assert g["NCAAF 05"][:2] == g["NCAAF 09"][:2] == [f"Upcoming: {TITLE}", TITLE]
+
+
+def test_ended_stays_until_the_channel_is_renamed(env, tmp_path, monkeypatch):  # noqa: F811
+    """The provider leaves Thursday's finished game in the name for days, then puts the next one in."""
+    from app import config
+    from tests.test_eventguide import _at
+
+    def game(date, away, home, done):
+        def side(where, full):
+            loc, nick = full.rsplit(" ", 1)
+            return {"homeAway": where, "team": {"displayName": full, "location": loc, "name": nick}}
+        return {"date": date, "name": f"{away} at {home}",
+                "status": {"type": {"state": "post" if done else "pre", "completed": done,
+                                    "detail": "Final/OT" if done else "Scheduled"}},
+                "competitions": [{"competitors": [side("home", home), side("away", away)]}]}
+    board = {"20261231": [game("2027-01-01T01:15Z", "Baltimore Ravens", "Cincinnati Bengals", True)],
+             "20270103": [game("2027-01-03T18:00Z", "New Orleans Saints", "Atlanta Falcons", False)]}
+    monkeypatch.setattr(schedule, "scoreboard", lambda league, day: board.get(day, []))
+    db, sync, output = env
+
+    def build(name, now):
+        with db.db() as conn:
+            sync.apply_lineup(conn, provider(conn), cats("NFL Game Pass"), streams([(1, 1, name, "")]))
+            output.build_epg(conn, now=now)
+        return ET.parse(config.OUT_DIR / output.EPG_FILE)
+    old = "NFL Game Pass 01: Baltimore Ravens vs Cincinnati Bengals @ Dec 31 08:15 PM ET"
+    for day, hour in [(1, 6), (1, 19), (2, 12), (3, 9)]:
+        now = datetime(2027, 1, day, hour, tzinfo=timezone.utc)
+        tree = build(old, now)
+        for ahead in (0, 10, 30):
+            assert _at(tree, "p1.1", now + timedelta(hours=ahead))[0] == "Ended: Baltimore Ravens at Cincinnati Bengals"
+    now = datetime(2027, 1, 3, 9, tzinfo=timezone.utc)
+    tree = build("NFL Game Pass 01: New Orleans Saints vs Atlanta Falcons @ Jan 3 01:00 PM ET", now)
+    assert _at(tree, "p1.1", now)[0] == "Upcoming: New Orleans Saints at Atlanta Falcons"
+    assert not [p for p in tree.findall("programme") if "Ended" in p.findtext("title")]

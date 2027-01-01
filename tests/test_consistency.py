@@ -105,7 +105,7 @@ def test_new_years_day_guide_hour_by_hour(env, tmp_path, monkeypatch, espn):  # 
                 if now < start:
                     assert on[0].startswith("Upcoming: ") and team in on[0], (name, now, on)
                 elif over:
-                    assert on[0].startswith("Ended: ") or now >= start + timedelta(hours=7), (name, now, on)
+                    assert on[0].startswith("Ended: ") and team in on[0], (name, now, on)
                 else:
                     assert team in on[0] and ":" not in on[0].split("vs")[0].replace("Playoff:", "").replace("SkyCast+:", ""), (name, now, on)
                 if not over:          # up until well after it should be over, then gone: never all night
