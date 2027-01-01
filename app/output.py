@@ -325,6 +325,7 @@ def build_epg(conn: sqlite3.Connection, now: datetime | None = None) -> dict:
             off = ""
             until = None
             game = None
+            then_ended = False
             desc = None
             if event:
                 p = eventguide.plan(event, r["name"], r["group_name"], provider_entries.get(tid), settings, leagues,
@@ -333,6 +334,7 @@ def build_epg(conn: sqlite3.Connection, now: datetime | None = None) -> dict:
                 end, final, desc, until = p.end, p.final, p.desc, p.until
                 event_sources[p.title_from] += 1
                 game = p.game
+                then_ended = p.timing_from != "name"         # ESPN or the provider says when it should be over
                 off = game.off if game else ""
                 games.append({
                     "channel_id": r["id"], "channel": r["name"], "group": r["group_name"], "provider": r["label"],
@@ -345,7 +347,7 @@ def build_epg(conn: sqlite3.Connection, now: datetime | None = None) -> dict:
                 if game and (game.state == "in" or (game.state == "pre" and p.start - now < timedelta(hours=1))):
                     live_games += 1
             blocks = dummy.programmes_for(r["name"], event, settings, window_start, dummy_end, config.DISPLAY_TZ,
-                                          end=end, final=final, desc=desc, off=off, until=until, then_ended=game is not None)
+                                          end=end, final=final, desc=desc, off=off, until=until, then_ended=then_ended)
             filled = 0
             for start, stop, title, desc in blocks:
                 for gap_start, gap_end in gaps:

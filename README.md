@@ -14,7 +14,8 @@ new event groups through automatically.
 get a guide CoalTV builds around the game: "Upcoming", the game, then "Ended" until the
 provider renames the channel. "Ended" is in the guide ahead of time, 1 hour after the game's usual length, so it shows
 even in an app that hasn't refreshed; it moves later while ESPN says the game is live, and earlier once it's final.
-Games ESPN doesn't have stay up for 12 hours after their start, then the channel's plain name. CoalTV decides when; the sources decide what:
+For games ESPN doesn't have, the provider's guide entry gives the times if there is one ("Ended" 1 hour after its end);
+otherwise the title stays up for 12 hours after the start, then the channel's plain name. CoalTV decides when; the sources decide what:
 - *ESPN* (two-team games in a league from the league list: NFL, college football, NBA, NHL, MLB, big soccer
   leagues...): title with rankings ("No. 7 Miami Hurricanes vs. No. 2 Utah Utes"), details (round, venue, network,
   records) and real times. The game stays on while ESPN says it's in progress; the guide is rebuilt every 10

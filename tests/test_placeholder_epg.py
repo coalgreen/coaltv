@@ -200,7 +200,8 @@ def test_provider_game_entry_near_named_time_is_kept_and_holes_filled(env, tmp_p
     assert _at(tree, "p1.3", now) == "Utah vs. Miami"
     assert _at(tree, "p1.3", named - timedelta(hours=2)) == "Upcoming: Utah vs. Miami"
     assert _at(tree, "p1.3", named + timedelta(minutes=30)) == "Upcoming: Utah vs. Miami"   # provider's kickoff
-    assert _at(tree, "p1.3", named + timedelta(hours=6)) == "Utah vs. Miami"                 # not known to be over
+    assert _at(tree, "p1.3", named + timedelta(hours=5.9)) == "Utah vs. Miami"   # kickoff + usual 4 h + 1 h
+    assert _at(tree, "p1.3", named + timedelta(hours=6.5)) == "Ended: Utah vs. Miami"
     assert stats["event_titles"]["provider"] == 1
     spans = sorted((p.get("start"), p.get("stop")) for p in tree.findall("programme") if p.get("channel") == "p1.3")
     assert all(a[1] <= b[0] for a, b in zip(spans, spans[1:]))                           # no overlaps

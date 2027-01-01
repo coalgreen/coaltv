@@ -213,3 +213,24 @@ def test_time_only_names_find_the_game_later_in_the_week(monkeypatch):
     ev = parse_event("NFL | 30 - 1pm Bears at Lions", rules, DEFAULT_SETTINGS, now)
     p = eventguide.plan(ev, "NFL | 30 - 1pm Bears at Lions", "", [], DEFAULT_SETTINGS, leagues, set(), now, True, "UTC")
     assert p.espn_reason == "no NFL game between these teams on ESPN in the coming week"
+
+
+@pytest.mark.parametrize("slots,over_after", [
+    ([(0, 5)], 6),                                   # one entry, 5 hours: its end + 1 hour
+    ([(0, 1), (1, 2), (2, 3), (3, 4), (4, 5)], 6),   # the same event repeated in hourly slots
+    ([(0, 1)], 4),                                   # a slot too short to be true: the usual 3 hours + 1
+])
+def test_provider_end_time_is_used_when_espn_has_no_game(slots, over_after):
+    from app import artwork, dummy, eventguide
+    from app.db import DEFAULT_LEAGUES, DEFAULT_RULES, DEFAULT_SETTINGS
+    start = datetime(2027, 1, 2, 3, 0, tzinfo=UTC)
+    name = "PPV 01: UFC 325 @ 1 Jan 10:00 PM ET"
+    now = start - timedelta(hours=6)
+    rules = [{"id": i, "name": n, "pattern": p, "enabled": 1} for i, (n, p) in enumerate(DEFAULT_RULES)]
+    entries = [(start + timedelta(hours=a), start + timedelta(hours=b), "UFC 325: Main Card", "") for a, b in slots]
+    entries.append((start + timedelta(hours=6), start + timedelta(hours=30), "Signing Off", ""))
+    ev = dummy.parse_event(name, rules, DEFAULT_SETTINGS, now)
+    p = eventguide.plan(ev, name, "PPV", entries, DEFAULT_SETTINGS, artwork.parse_leagues(DEFAULT_LEAGUES),
+                        {"signing off"}, now, True, "UTC")
+    assert p.timing_from == "provider" and p.start == start
+    assert p.until == start + timedelta(hours=over_after)

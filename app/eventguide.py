@@ -78,7 +78,14 @@ def provider_match(entries, ref_start: datetime, length: timedelta, placeholders
         key = (cover, -abs((start - ref_start).total_seconds()))
         if best is None or key > best[0]:
             best = (key, (start, stop, title, desc))
-    return best[1] if best else None
+    if best is None:
+        return None
+    start, stop, title, desc = best[1]
+    # Some guides repeat one event in hourly slots: take the whole run.
+    for s, e, t, _ in sorted((x for x in entries if x[0] and x[1]), key=lambda x: x[0]):
+        if (t or "").strip().casefold() == title.strip().casefold() and start < s <= stop < e:
+            stop = e
+    return start, stop, title, desc
 
 
 def plan(event: dummy.Event, channel_name: str, group_name: str, provider_entries, settings: dict, leagues,
@@ -119,6 +126,14 @@ def plan(event: dummy.Event, channel_name: str, group_name: str, provider_entrie
         start, end, final = schedule.timing(event.start, league, None, settings, now)
         timing_from = "name"
 
+    if game:
+        until = end + OVERRUN
+    elif entry:
+        # The provider's end time, but not sooner than such a game usually takes: some guides list short slots.
+        until = max(end, start + timedelta(minutes=schedule.LENGTH.get(league, 180))) + OVERRUN
+    else:
+        until = start + dummy.UNCONFIRMED
+
     # What
     if game:
         title, title_from = _with_tag(schedule.title(game), tag), "espn"
@@ -137,4 +152,4 @@ def plan(event: dummy.Event, channel_name: str, group_name: str, provider_entrie
 
     return Plan(title=title, desc=desc, start=start, end=end, final=final, game=game, title_from=title_from,
                 timing_from=timing_from, desc_from=desc_from, league=league, match_title=event.title, entry=entry,
-                until=end + OVERRUN if game else start + dummy.UNCONFIRMED, espn_reason=reason)
+                until=until, espn_reason=reason)
