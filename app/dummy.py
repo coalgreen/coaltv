@@ -156,6 +156,32 @@ def _pick_year(month: int, day: int, now_local: datetime) -> int | None:
     return best[1] if best else None
 
 
+_MON = r"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b"
+_DAYMON = rf"(?:\d{{1,2}}(?:st|nd|rd|th)?\s+{_MON}|{_MON}\.?\s+\d{{1,2}}(?:st|nd|rd|th)?\b)(?:,?\s+\d{{4}}\b)?"
+_CLOCK = r"\d{1,2}(?::\d{2}\s*(?:[ap]\.?m\b\.?)?|\s*[ap]\.?m\b\.?)(?:\s*[A-Z]{2,4}T?\b)?"
+# Less common ways of writing a date, rewritten to the form the rules know.
+_SPELLINGS = [
+    (re.compile(rf"(?<!\d)(\d{{1,2}})[-./]({_MON})(?:[-./](\d{{4}}))?", re.I),                   # 1-Jan-2027 -> 1 Jan 2027
+     lambda m: f"{m.group(1)} {m.group(2)}" + (f" {m.group(3)}" if m.group(3) else "")),
+    (re.compile(rf"({_DAYMON})\s+at\s+(?=\d)", re.I), r"\1 "),                                     # 1 Jan at 11:00
+    (re.compile(r"(?<![\d.])(\d{1,2}\.\d{1,2})\.(?=\s+\d{1,2}:)"), r"\1"),                        # 1.1. 11:00
+    (re.compile(rf"(?<![\d:])({_CLOCK})[\s,|\-(]+({_DAYMON})\)?\s*$", re.I), r"\2 \1"),             # 11:00 AM ET (1 Jan)
+]
+_DATE_LEFTOVER = re.compile(rf"\s+@\s*(?:\d{{1,2}}\b|{_MON}|(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\b)[\w\s.,/\-]*$|\s+@\s*$", re.I)
+
+
+def _plain_dates(name: str) -> str:
+    for pattern, to in _SPELLINGS:
+        name = pattern.sub(to, name)
+    return name
+
+
+def _drop_date_leftover(title: str) -> str:
+    """"Iowa vs. Notre Dame @ 1" -> "Iowa vs. Notre Dame". Only after a full matchup, so "Lakers @ 76ers" is safe."""
+    m = _DATE_LEFTOVER.search(title)
+    return title[:m.start()].rstrip() if m and MATCHUP.search(f" {title[:m.start()]} ") else title
+
+
 def _splits_a_number(m: re.Match) -> bool:
     """True if a date or time part is only some of the digits of a longer number. "1 Jan 11:00 AM" fits the
     "Jan 21 7PM" rule as day 1, hour 1:00 by cutting the 11 in half; that's never what the name means."""
@@ -171,6 +197,7 @@ def _splits_a_number(m: re.Match) -> bool:
 
 def parse_event(name: str, rules, settings: dict, now: datetime | None = None) -> Event | None:
     now = now or datetime.now(timezone.utc)
+    name = _plain_dates(name)
     source_tz = settings.get("dummy_source_tz") or "America/New_York"
     cleanup = settings.get("dummy_title_cleanup") or ""
     duration = timedelta(minutes=int(settings.get("dummy_duration_min") or 180))
@@ -229,7 +256,7 @@ def parse_event(name: str, rules, settings: dict, now: datetime | None = None) -
         after = _after_time(name[m.end():], cleanup)
         if after and _LABEL.fullmatch(before) and MATCHUP.search(f" {after} "):
             before = ""      # "NFL | 02 - SAT 4:30pm Commanders at Jaguars": the label isn't part of the game
-        title = _combine(before, after) or _clean_title(name, cleanup) or name
+        title = _drop_date_leftover(_combine(before, after) or _clean_title(name, cleanup) or name)
         return Event(title=title, start=start, rule=rule["name"] or f"rule {rule['id']}", dated=dated)
     return None
 

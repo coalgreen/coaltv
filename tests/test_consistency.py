@@ -115,3 +115,28 @@ def test_alternate_broadcasts_keep_their_name():
     assert tag("Field Pass with the Pat McAfee Show - #8 BYU vs. #1 Georgia") == "(Field Pass with the Pat McAfee Show)"
     assert tag("College Football Playoff: No. 11 Iowa vs. No. 3 Notre Dame") == ""
     assert tag("#8 BYU vs. #1 Georgia (Quarterfinal #3)") == ""
+
+
+@pytest.mark.parametrize("when", [
+    "@ 1 Jan 11:00 AM ET", "@ 1 January 11:00 AM ET", "@ 1st Jan 11:00 AM ET", "@ Fri 1 Jan 11:00 AM ET",
+    "@ 1 Jan 2027 11:00 AM ET", "@ 1-Jan 11:00 AM ET", "@ 1-Jan-2027 11:00 AM ET", "@ 1 Jan - 11:00 AM ET",
+    "@ 1 Jan at 11:00 AM ET", "(1 Jan 11:00 AM ET)", "| 1 Jan | 11:00 AM ET", "@ 11:00 AM ET 1 Jan",
+    "@ 11:00 AM ET (1 Jan)", "@ Jan 1 at 11:00 AM ET", "@ 1/1 11:00 AM ET", "@ 1.1. 11:00 AM ET",
+    "@ 01/01/2027 11:00 AM ET", "@ 1 Jan 11AM ET", "@ 1 Jan 11:00"])
+def test_date_spellings_leave_nothing_on_the_team(when):
+    now = datetime(2026, 12, 31, 18, 0, tzinfo=timezone.utc)                # the day before
+    e = parse_event(f"NCAAF 01: College Football Playoff: {GAME} {when}", RULES, DEFAULT_SETTINGS, now)
+    assert e.start == datetime(2027, 1, 1, 16, tzinfo=timezone.utc)
+    assert artwork.split_teams(e.title) == ("Iowa", "Notre Dame")
+    assert e.title == f"College Football Playoff: {GAME}"
+
+
+def test_junk_after_an_at_sign_never_reaches_a_team_name():
+    assert artwork.split_teams("Iowa vs. Notre Dame @ 1") == ("Iowa", "Notre Dame")
+    assert artwork.split_teams("Lakers @ 76ers") == ("Lakers", "76ers")
+    assert artwork.split_teams("Cowboys @ 49ers @ 3 Jan") == ("Cowboys", "49ers")
+    now = datetime(2026, 12, 31, 18, 0, tzinfo=timezone.utc)
+    for name, title in [("NBA 01: Lakers @ 76ers @ 1 Jan 12:30 PM ET", "Lakers @ 76ers"),
+                        ("NFL 02: Cowboys @ 49ers 1/3 4:25 PM ET", "Cowboys @ 49ers"),
+                        ("NBA 03: Lakers @ 76ers 7PM ET", "Lakers @ 76ers")]:
+        assert parse_event(name, RULES, DEFAULT_SETTINGS, now).title == title

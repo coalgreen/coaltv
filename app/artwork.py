@@ -72,7 +72,7 @@ def split_teams(title: str) -> tuple[str, str] | None:
     # A trailing "(NFL | 4k - SNF)" belongs to the whole title, so take it off before splitting the teams.
     # So does a show name set off by a dash: "Field Pass with the Pat McAfee Show - #8 BYU vs. #1 Georgia".
     a = _clean_team(_DASH.split(parts[0])[-1]) or _clean_team(parts[0])
-    b = _clean_team(_DASH.split(_TRAILING_PAREN.sub("", parts[1]))[0]) or _clean_team(parts[1])
+    b = _clean_team(_DASH.split(_TRAILING_PAREN.sub("", parts[1]).split(" @")[0])[0]) or _clean_team(parts[1])
     return (a, b) if a and b else None
 
 
