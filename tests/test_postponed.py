@@ -42,6 +42,8 @@ def _on(monkeypatch, events, now, at):
                                   now + timedelta(days=5), "UTC", end=p.end, final=p.final, desc=p.desc,
                                   off=p.game.off if p.game else "", until=p.until)
     assert all(a[1] == b[0] for a, b in zip(blocks, blocks[1:]))
+    for word in ("Ended", "Postponed", "Canceled", "Upcoming"):
+        assert sum(t.startswith(word) for _, _, t, _ in blocks) <= 1           # one long block each
     return next(t for s, e, t, _ in blocks if s <= at < e)
 
 

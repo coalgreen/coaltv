@@ -290,13 +290,8 @@ def programmes_for(channel_name: str, event: Event | None, settings: dict, windo
         when = fmt_local(start, display_tz)
         if off:
             # Postponed or canceled with no new date yet: say so, with no "Upcoming" or "Ended".
-            block = timedelta(minutes=max(15, int(settings.get("dummy_fallback_block_min") or 120)))
-            cursor = window_start
-            while cursor < window_end:
-                out.append((cursor, min(cursor + block, window_end), f"{off}: {event.title}",
-                            f"Was set for {when}" + (f"\n{desc}" if desc else "")))
-                cursor += block
-            return out
+            return [(window_start, window_end, f"{off}: {event.title}",
+                     f"Was set for {when}" + (f"\n{desc}" if desc else ""))]
         if start > window_start:
             out.append((window_start, min(start, window_end), f"Upcoming: {event.title}",
                         f"Starts {when}" + (f"\n{desc}" if desc else "")))
@@ -306,17 +301,18 @@ def programmes_for(channel_name: str, event: Event | None, settings: dict, windo
         if end < window_end:
             cursor = max(end, window_start)
             if final:
-                # Known to be over: "Ended" until the provider puts the next game in the channel's name.
-                filler, text = f"Ended: {event.title}", f"Started {when}"
-            else:
-                # Not known to be over: it may be running long, or the time in the name may be off.
-                until = min(max(until or start + UNCONFIRMED, end), window_end)
-                if until > cursor:
-                    out.append((cursor, until, event.title, f"Started {when}" + (f"\n{desc}" if desc else "")))
-                    cursor = until
-                # Then the channel's plain name ("NCAAF 03") until its next game is in the name.
-                filler = base_name(channel_name, settings.get("dummy_title_cleanup") or "")
-                text = "Nothing listed for this channel yet"
+                # Known to be over: one long "Ended", like "Upcoming", until the provider puts the next game in
+                # the channel's name.
+                out.append((cursor, window_end, f"Ended: {event.title}", f"Started {when}"))
+                return out
+            # Not known to be over: it may be running long, or the time in the name may be off.
+            until = min(max(until or start + UNCONFIRMED, end), window_end)
+            if until > cursor:
+                out.append((cursor, until, event.title, f"Started {when}" + (f"\n{desc}" if desc else "")))
+                cursor = until
+            # Then the channel's plain name ("NCAAF 03") until its next game is in the name.
+            filler = base_name(channel_name, settings.get("dummy_title_cleanup") or "")
+            text = "Nothing listed for this channel yet"
             block = timedelta(minutes=max(15, int(settings.get("dummy_fallback_block_min") or 120)))
             while cursor < window_end:
                 out.append((cursor, min(cursor + block, window_end), filler, text))

@@ -70,6 +70,8 @@ def test_ended_stays_until_the_channel_is_renamed(env, tmp_path, monkeypatch):  
     for day, hour in [(1, 6), (1, 19), (2, 12), (3, 9)]:
         now = datetime(2027, 1, day, hour, tzinfo=timezone.utc)
         tree = build(old, now)
+        ended = [p for p in tree.findall("programme") if p.findtext("title").startswith("Ended")]
+        assert len(ended) == 1                                                # one long block, not many short ones
         for ahead in (0, 10, 30):
             assert _at(tree, "p1.1", now + timedelta(hours=ahead))[0] == "Ended: Baltimore Ravens at Cincinnati Bengals"
     now = datetime(2027, 1, 3, 9, tzinfo=timezone.utc)
