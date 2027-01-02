@@ -29,13 +29,15 @@
     }
     const active = p.active ?? '?';
     const max = p.max;
-    const pct = max ? Math.min(100, Math.round((p.active || 0) / max * 100)) : 0;
+    // One block per allowed stream; past 12 they'd be too thin to read, so scale down.
+    const blocks = Math.min(max || 0, 12);
+    const lit = max ? Math.min(blocks, Math.ceil((p.active || 0) / max * blocks)) : 0;
     let detail = max ? STATUS[p.level] : `no max set · <a href="/providers/${p.id}/edit">set one</a> to get warnings`;
     if (max && p.reported_max && p.reported_max !== max) detail += ` · provider reports ${p.reported_max}`;
     if (p.active === null) detail = "the provider doesn't report connections in use";
     return `<div class="conn lvl-${p.level}">
       <div class="conn-name">${name}</div>
-      <div class="conn-bar" title="${pct}%"><span style="width:${pct}%"></span></div>
+      <div class="conn-bar" aria-hidden="true">${Array.from({ length: blocks }, (_, i) => `<i class="${i < lit ? 'lit' : ''}"></i>`).join('')}</div>
       <div class="conn-count"><b>${active}</b>${max ? ` / ${max}` : ''} in use</div>
       <div class="conn-detail small">${detail}</div>
     </div>`;

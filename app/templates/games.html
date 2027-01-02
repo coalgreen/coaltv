@@ -23,7 +23,7 @@
   <ul class="plain games" id="games-list">
   {% for g in games %}
     <li class="game game-{{ g.when }}" data-when="{{ g.when }}" data-espn="{{ '1' if g.title_from == 'espn' else '0' }}">
-      {% if g.thumb %}<img class="game-art" src="{{ g.thumb }}" alt="" loading="lazy">{% else %}<div class="game-art none"></div>{% endif %}
+      {% if g.thumb %}<img class="game-art" src="{{ g.thumb }}" alt="" loading="lazy">{% else %}<div class="game-art none"><img src="/static/logo.svg?v={{ version|urlencode }}" alt=""></div>{% endif %}
       <div class="game-main">
         <div class="game-title">{{ g.title }}</div>
         <div class="small muted">{{ g.channel }} · {{ g.provider }}</div>
@@ -39,6 +39,7 @@
         {% if g.title_from != 'espn' %}<div class="muted">{{ g.espn_reason or ('no league in the name' if not g.league else 'not found on ESPN') }}</div>{% endif %}
         <a href="/guide-check?ch={{ g.channel_id }}">check guide</a>
       </div>
+      {% if g.when == 'live' %}<span class="burn" data-start="{{ g.start }}" data-end="{{ g.end }}"></span>{% endif %}
     </li>
   {% endfor %}
   </ul>
@@ -47,6 +48,12 @@
 {% block scripts %}
 <script>
 (function () {
+  const burn = () => document.querySelectorAll('.burn').forEach(el => {
+    const a = Date.parse(el.dataset.start), b = Date.parse(el.dataset.end);
+    el.style.width = `${Math.max(2, Math.min(100, (Date.now() - a) / (b - a) * 100))}%`;
+  });
+  burn();
+  setInterval(burn, 30000);
   const filter = document.getElementById('games-filter');
   filter.addEventListener('click', (e) => {
     const chip = e.target.closest('.chip');
