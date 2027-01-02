@@ -1,8 +1,5 @@
 {% extends "base.html" %}
 {% block content %}
-{% if request.query_params.get('refreshing') %}
-<p class="notice">Refreshing in the background. Reload in a minute to see the results.</p>
-{% endif %}
 
 <section class="card">
   <div class="bar"><svg class="px" aria-hidden="true"><use href="/static/icons.svg?v={{ version|urlencode }}#link"/></svg><h2>Your links</h2><button class="win-min" type="button" aria-label="Collapse this window" aria-expanded="true"><span></span></button></div>
@@ -16,6 +13,7 @@
   <div class="link-row"><label>Server</label><input readonly value="{{ urls.xtream.server }}"><button class="btn" data-copy="{{ urls.xtream.server }}">Copy</button></div>
   <div class="link-row"><label>Username</label><input readonly value="{{ urls.xtream.username }}"><button class="btn" data-copy="{{ urls.xtream.username }}">Copy</button></div>
   <div class="link-row"><label>Password</label><input readonly value="{{ urls.xtream.password }}"><button class="btn" data-copy="{{ urls.xtream.password }}">Copy</button></div>
+  <div data-fresh="build">
   {% if build %}
   <p class="muted small build-note">Last built {{ build.built_at|ago }}: {{ build.playlist_channels }} channels,
     {{ build.with_guide }} with real guide data, {{ build.dummy_channels }} using the dummy guide.{% if build.event_titles %}{% set et = build.event_titles %}{% if et.espn or et.provider or et.name %}
@@ -23,6 +21,7 @@
     {{ build.gaps_filled }} channels had gaps in the provider's guide filled in.{% endif %}</p>
   {% endif %}
   <div class="status"><span class="grow">{{ out_count }} channels in the playlist</span>{% if build %}<span>Built {{ build.built_at|ago }}</span>{% endif %}</div>
+  </div>
   </div>
 </section>
 
@@ -42,12 +41,13 @@
   <div class="bar"><svg class="px" aria-hidden="true"><use href="/static/icons.svg?v={{ version|urlencode }}#folder"/></svg><h2>Providers</h2><button class="win-min" type="button" aria-label="Collapse this window" aria-expanded="true"><span></span></button></div>
   <div class="pane">
   <div class="row tools">
-      <form method="post" action="/refresh-all"><button class="btn">Refresh all</button></form>
+      <form method="post" action="/refresh-all" data-refresh=""><button class="btn">Refresh all</button></form>
       <a class="btn primary" href="/providers/new">Add provider</a>
   </div>
   {% if not providers %}
     <p>No providers yet. Add your first Xtream provider to get started.</p>
   {% endif %}
+  <div data-fresh="providers">
   {% if stale %}
   <div class="banner warn small">
     {% for p in stale %}<div><b>{{ p.name }}:</b> {{ guide[p.id].text }}.
@@ -66,7 +66,7 @@
         <div class="row">
           <a class="btn primary" href="/providers/{{ p.id }}/groups">Groups</a>
           <a class="btn" href="/providers/{{ p.id }}/edit">Edit</a>
-          <form method="post" action="/providers/{{ p.id }}/refresh"><button class="btn">Refresh</button></form>
+          <form method="post" action="/providers/{{ p.id }}/refresh" data-refresh="{{ p.id }}"><button class="btn">Refresh</button></form>
         </div>
       </div>
       <div class="stats">
@@ -82,17 +82,20 @@
   {% endfor %}
   </div>
   </div>
+  </div>
 </section>
 
 <section class="card">
   <div class="bar"><svg class="px" aria-hidden="true"><use href="/static/icons.svg?v={{ version|urlencode }}#note"/></svg><h2>Recent activity</h2><button class="win-min" type="button" aria-label="Collapse this window" aria-expanded="true"><span></span></button></div>
   <div class="pane">
+  <div data-fresh="events">
   {% if not events %}<p class="muted">Nothing yet.</p>{% endif %}
   <ul class="events sunk">
   {% for e in events %}
     <li class="ev-{{ e.kind }}"><span class="muted small">{{ e.ts|local_time }}</span> {{ e.message }}</li>
   {% endfor %}
   </ul>
+  </div>
   </div>
 </section>
 {% endblock %}

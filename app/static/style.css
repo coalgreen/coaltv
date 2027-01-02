@@ -297,6 +297,17 @@ ul.plain.games { display: grid; gap: 2px; margin: 0; list-style: none; font-size
 .game-live .burn-track { position: absolute; left: .9rem; right: .9rem; bottom: .5rem; height: 12px; padding: 2px; background: var(--field); box-shadow: var(--thin); }
 .burn { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #b8431a, var(--ember) 65%, var(--ember-2)); -webkit-mask: repeating-linear-gradient(90deg, #000 0 8px, transparent 8px 10px); mask: repeating-linear-gradient(90deg, #000 0 8px, transparent 8px 10px); }
 
+/* ---- refresh progress, above the clock */
+.job { position: fixed; right: 8px; bottom: 54px; z-index: 40; width: min(390px, calc(100vw - 16px)); margin: 0; }
+.job ul { list-style: none; margin: 0 0 .7rem; padding: 0; display: grid; gap: .3rem; }
+.job li { display: grid; grid-template-columns: 1fr auto; gap: 0 .8rem; }
+.job li span { color: var(--muted); } .job li.done span { color: var(--ok); } .job li.failed span { color: var(--bad); }
+.job li small { grid-column: 1 / -1; color: var(--bad); overflow-wrap: anywhere; }
+.job #job-sum { margin: 0 0 .8rem; } .job #job-sum:empty { display: none; }
+.job-foot { display: flex; align-items: center; gap: .8rem; }
+.job-bar { flex: 1; height: 22px; padding: 4px; background: var(--field); box-shadow: var(--well); }
+.job-bar i { display: block; height: 100%; width: 0; background: linear-gradient(#7fe3ab, #2f9d63); -webkit-mask: repeating-linear-gradient(90deg, #000 0 10px, transparent 10px 12px); mask: repeating-linear-gradient(90deg, #000 0 10px, transparent 10px 12px); transition: width .4s; }
+.job.bad .job-bar i { background: linear-gradient(#ffdf96, #e0992b); }
 .toast { position: fixed; bottom: 62px; left: 50%; transform: translateX(-50%); z-index: 50; padding: .7rem 1.2rem; background: var(--face); box-shadow: var(--up), 0 10px 28px rgb(0 0 0 / .45); border-left: 6px solid var(--ok); font-size: 14px; }
 .toast.bad { border-left-color: var(--bad); }
 

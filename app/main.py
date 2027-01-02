@@ -146,8 +146,22 @@ async def dashboard(request: Request):
 
 @app.post("/refresh-all")
 async def refresh_all():
-    asyncio.create_task(service.refresh_all())
-    return RedirectResponse("/?refreshing=1", status_code=303)
+    """Without JavaScript. The page itself uses /api/refresh and stays where it is."""
+    service.start_refresh()
+    return RedirectResponse("/", status_code=303)
+
+
+@app.post("/api/refresh")
+async def api_refresh(request: Request):
+    """Start a refresh of {"provider": id}, or of every enabled provider. Progress is at GET /api/refresh."""
+    pid = (await request.json()).get("provider")
+    busy = service.job.get("state") in ("refreshing", "building")
+    return {"ok": True, "already_running": busy, "job": service.start_refresh(int(pid) if pid else None)}
+
+
+@app.get("/api/refresh")
+async def api_refresh_status():
+    return service.job
 
 
 @app.post("/rebuild")
@@ -253,8 +267,8 @@ async def provider_delete(pid: int):
 
 @app.post("/providers/{pid}/refresh")
 async def provider_refresh(pid: int):
-    asyncio.create_task(service.refresh_provider(pid))
-    return RedirectResponse(f"/providers/{pid}/groups?refreshing=1", status_code=303)
+    service.start_refresh(pid)
+    return RedirectResponse("/", status_code=303)
 
 
 @app.post("/api/providers/{pid}/download-guide")

@@ -11,7 +11,7 @@ document.addEventListener('click', async (e) => {
   if (r && r.ok) {
     toast(r.message || 'Done');
     document.dispatchEvent(new CustomEvent('guide-downloaded'));
-    if (!document.getElementById('gc-detail')) setTimeout(() => location.reload(), 2500);
+    if (!document.getElementById('gc-detail')) setTimeout(() => window.updateInPlace(), 5000);
   } else {
     toast((r && r.error) || 'Download failed', true);
   }

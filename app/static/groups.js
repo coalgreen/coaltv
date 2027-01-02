@@ -139,6 +139,23 @@
     updateSel();
   }
 
+  // A refresh replaces the rows: keep the filter, what was selected and which groups were open.
+  let kept = null;
+  document.addEventListener('before-refreshed', () => {
+    const ids = (ls) => ls.map(li => li.dataset.id);
+    kept = { picked: ids(rows().filter(li => sel(li).checked)),
+      open: ids(rows().filter(li => !li.querySelector('.channels').hidden)) };
+  });
+  document.addEventListener('refreshed', () => {
+    lastSel = null;
+    for (const li of rows()) {
+      if (kept?.picked.includes(li.dataset.id)) sel(li).checked = true;
+      if (kept?.open.includes(li.dataset.id)) li.querySelector('.gname').click();
+    }
+    applyFilter();
+    updateSel();
+  });
+
   // ---- show / hide --------------------------------------------------------------
 
   function setState(li, enabled) {

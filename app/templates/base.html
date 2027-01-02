@@ -27,7 +27,7 @@
       <a href="/settings"{{ ' class="on" aria-current="page"'|safe if request.url.path.startswith('/settings') }}><svg class="px" aria-hidden="true"><use href="/static/icons.svg?v={{ version|urlencode }}#settings"/></svg><span>Settings</span></a>
           <hr>
           <a href="/providers/new"><svg class="px" aria-hidden="true"><use href="/static/icons.svg?v={{ version|urlencode }}#folder"/></svg><span>Add provider</span></a>
-          <form method="post" action="/refresh-all"><button><svg class="px" aria-hidden="true"><use href="/static/icons.svg?v={{ version|urlencode }}#refresh"/></svg><span>Refresh all providers</span></button></form>
+          <form method="post" action="/refresh-all" data-refresh=""><button><svg class="px" aria-hidden="true"><use href="/static/icons.svg?v={{ version|urlencode }}#refresh"/></svg><span>Refresh all providers</span></button></form>
           <hr>
           <small>{{ version }}</small>
         </nav>
@@ -46,8 +46,14 @@
       <time id="clock"></time>
     </div>
   </footer>
+  <section id="job" class="card job" role="status" hidden>
+    <div class="bar"><svg class="px" aria-hidden="true"><use href="/static/icons.svg?v={{ version|urlencode }}#refresh"/></svg><h2 id="job-title"></h2></div>
+    <div class="pane"><ul id="job-list"></ul><p id="job-sum"></p>
+      <div class="job-foot"><div class="job-bar" id="job-bar"><i></i></div><button class="btn" type="button" id="job-ok">OK</button></div></div>
+  </section>
   <div id="toast" class="toast" hidden></div>
   <script src="/static/app.js?v={{ version|urlencode }}"></script>
+  <script src="/static/refresh.js?v={{ version|urlencode }}"></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>

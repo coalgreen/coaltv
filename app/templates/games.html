@@ -6,7 +6,7 @@
   <div class="pane">
   <p class="muted small">Every channel with a game in its name, and where its guide comes from. Live games are re-checked
     on ESPN every 10 minutes.</p>
-  <div class="tabs" id="games-filter">
+  <div class="tabs" id="games-filter" data-fresh="tabs">
     <button type="button" class="chip on" data-show="all">All <span>{{ games|length }}</span></button>
     <button type="button" class="chip" data-show="live">Live <span>{{ counts.live }}</span></button>
     <button type="button" class="chip" data-show="upcoming">Upcoming <span>{{ counts.upcoming }}</span></button>
@@ -15,7 +15,7 @@
       Not on ESPN <span>{{ unmatched }}</span></button>
   </div>
   {% if not games %}<p class="muted">No game channels right now. They show up when a channel's name has a game and a time.</p>{% endif %}
-  <ul class="plain games sunk" id="games-list">
+  <ul class="plain games sunk" id="games-list" data-fresh="games">
   {% for g in games %}
     <li class="game game-{{ g.when }}" data-when="{{ g.when }}" data-espn="{{ '1' if g.title_from == 'espn' else '0' }}">
       {% if g.thumb %}<img class="game-art" src="{{ g.thumb }}" alt="" loading="lazy">{% else %}<div class="game-art none"><img src="/static/logo.svg?v={{ version|urlencode }}" alt=""></div>{% endif %}
@@ -38,7 +38,7 @@
     </li>
   {% endfor %}
   </ul>
-  <div class="status"><span>{{ games|length }} games</span><span>{{ counts.live }} live</span><span class="grow">Guide built {{ built_at|ago }}</span>
+  <div class="status"><span data-fresh="n">{{ games|length }} games</span><span data-fresh="live">{{ counts.live }} live</span><span class="grow" data-fresh="built">Guide built {{ built_at|ago }}</span>
     <button class="btn small" type="button" id="games-rebuild">Update now</button></div>
   </div>
 </section>
@@ -62,6 +62,10 @@
       li.hidden = !(show === 'all' || li.dataset.when === show || (show === 'nomatch' && li.dataset.espn === '0'));
     });
   });
+  // After a refresh the tabs and list are new: keep the tab that was open.
+  let open = 'all';
+  filter.addEventListener('click', (e) => { const c = e.target.closest('.chip'); if (c) open = c.dataset.show; });
+  document.addEventListener('refreshed', () => { filter.querySelector(`[data-show="${open}"]`).click(); burn(); });
   document.getElementById('games-rebuild').addEventListener('click', async (e) => {
     e.target.disabled = true; e.target.textContent = 'Updating…';
     const r = await api('/api/rebuild', {});
