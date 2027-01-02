@@ -4,14 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}CoalTV{% endblock %}</title>
-  <link rel="icon" href="/static/favicon.ico" sizes="32x32">
-  <link rel="icon" href="/static/logo.svg" type="image/svg+xml">
-  <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
-  <link rel="stylesheet" href="/static/style.css">
+  <link rel="icon" href="/static/favicon.ico?v={{ version|urlencode }}" sizes="32x32">
+  <link rel="icon" href="/static/logo.svg?v={{ version|urlencode }}" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/static/apple-touch-icon.png?v={{ version|urlencode }}">
+  <link rel="stylesheet" href="/static/style.css?v={{ version|urlencode }}">
 </head>
 <body>
   <header class="top">
-    <a class="brand" href="/"><img src="/static/logo.svg" alt="" width="22" height="22">CoalTV</a>
+    <a class="brand" href="/"><img src="/static/logo.svg?v={{ version|urlencode }}" alt="" width="26" height="26">CoalTV</a>
     <nav>
       <a href="/" class="{{ 'on' if request.url.path == '/' }}">Dashboard</a>
       <a href="/dummy" class="{{ 'on' if request.url.path.startswith('/dummy') }}">Dummy EPG</a>
@@ -25,7 +25,7 @@
   </main>
   <footer>CoalTV {{ version }}</footer>
   <div id="toast" class="toast" hidden></div>
-  <script src="/static/app.js"></script>
+  <script src="/static/app.js?v={{ version|urlencode }}"></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>

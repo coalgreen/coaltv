@@ -93,3 +93,12 @@ def test_games_page(env, tmp_path, monkeypatch):  # noqa: F811
     assert 'data-when="live"' in page and 'data-when="upcoming"' in page and 'data-when="done"' in page
     assert "5:34 - 3rd Quarter" in page and "not found on ESPN" not in page.split("UFC 301")[0]
     assert "not a two-team game" in page                                         # UFC 301: one name, no teams
+
+
+def test_every_static_file_is_versioned():
+    """Without ?v= a browser can pair an updated page with its old saved stylesheet or script."""
+    import re
+    from pathlib import Path
+    for page in (Path(__file__).parent.parent / "app" / "templates").glob("*.html"):
+        for ref in re.findall(r'(?:src|href)="(/static/[^"]+)"', page.read_text()):
+            assert "?v={{ version" in ref, f"{page.name}: {ref}"

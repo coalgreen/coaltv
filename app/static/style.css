@@ -22,7 +22,8 @@ h3.sub { margin-top: 1.2rem; }
 .grid-form h3.sub { grid-column: 1 / -1; margin-bottom: -.2rem; }
 
 .top { display: flex; align-items: center; gap: 1.5rem; padding: .8rem 1.5rem; border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; z-index: 5; }
-.brand { display: inline-flex; align-items: center; gap: .45rem; font-weight: 700; color: var(--text); letter-spacing: .02em; }
+.brand { display: inline-flex; align-items: center; gap: .6rem; line-height: 1; white-space: nowrap; font-weight: 700; color: var(--text); letter-spacing: .02em; }
+.brand img { display: block; flex: none; }
 nav { display: flex; gap: .3rem; }
 nav a { color: var(--muted); padding: .3rem .7rem; border-radius: 6px; }
 nav a.on, nav a:hover { color: var(--text); background: var(--panel-2); }
