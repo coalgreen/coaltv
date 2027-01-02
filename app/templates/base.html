@@ -4,11 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}CoalTV{% endblock %}</title>
+  <link rel="icon" href="/static/favicon.ico" sizes="32x32">
+  <link rel="icon" href="/static/logo.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
   <header class="top">
-    <a class="brand" href="/">CoalTV</a>
+    <a class="brand" href="/"><img src="/static/logo.svg" alt="" width="22" height="22">CoalTV</a>
     <nav>
       <a href="/" class="{{ 'on' if request.url.path == '/' }}">Dashboard</a>
       <a href="/dummy" class="{{ 'on' if request.url.path.startswith('/dummy') }}">Dummy EPG</a>
