@@ -3,7 +3,8 @@
 
 {% block content %}
 <section class="card narrow">
-  <h2>Settings</h2>
+  <div class="bar"><svg class="px" aria-hidden="true"><use href="/static/icons.svg?v={{ version|urlencode }}#settings"/></svg><h2>Settings</h2><button class="win-min" type="button" aria-label="Collapse this window" aria-expanded="true"><span></span></button></div>
+  <div class="pane">
   <form method="post" action="/settings" class="grid-form">
     <label>Refresh lineups every (hours) <input name="refresh_hours" type="number" min="1" step="0.5" value="{{ settings.refresh_hours }}"></label>
     <label>Download guides every (hours) <input name="epg_hours" type="number" min="1" step="0.5" value="{{ settings.epg_hours }}"></label>
@@ -13,10 +14,12 @@
     <label>Guide: days ahead to include <input name="epg_future_days" type="number" min="1" max="14" value="{{ settings.epg_future_days }}"></label>
     <div><button class="btn primary">Save</button></div>
   </form>
+  </div>
 </section>
 
 <section class="card narrow">
-  <h2>Connection warnings</h2>
+  <div class="bar"><svg class="px" aria-hidden="true"><use href="/static/icons.svg?v={{ version|urlencode }}#bell"/></svg><h2>Connection warnings</h2><button class="win-min" type="button" aria-label="Collapse this window" aria-expanded="true"><span></span></button></div>
+  <div class="pane">
   <p class="muted small">CoalTV asks each provider how many connections are in use and compares that with the max you set on
     the provider. The dashboard shows it live. To also get a phone notification when a provider is full, add a
     notification address.</p>
@@ -29,10 +32,12 @@
     <div class="row"><button class="btn primary">Save</button>
       <button class="btn" type="button" id="test-alert">Send a test</button><span class="small" id="alert-result"></span></div>
   </form>
+  </div>
 </section>
 
 <section class="card narrow">
-  <h2>Output links</h2>
+  <div class="bar"><svg class="px" aria-hidden="true"><use href="/static/icons.svg?v={{ version|urlencode }}#link"/></svg><h2>Output links</h2><button class="win-min" type="button" aria-label="Collapse this window" aria-expanded="true"><span></span></button></div>
+  <div class="pane">
   <p class="muted small">The random part of these links works like a password. Anyone with the link can load your playlist,
     which contains your provider logins, so keep it private.</p>
   <div class="link-row"><label>Playlist</label><input readonly value="{{ urls.m3u }}"><button class="btn" data-copy="{{ urls.m3u }}">Copy</button></div>
@@ -42,12 +47,15 @@
   <form method="post" action="/settings/token" onsubmit="return confirm('This changes the links and the Xtream password. Your apps will stop loading until you update them. Continue?')">
     <button class="btn danger">Generate new links</button>
   </form>
+  </div>
 </section>
 
 <section class="card narrow">
-  <h2>About</h2>
+  <div class="bar"><svg class="px" aria-hidden="true"><use href="/static/icons.svg?v={{ version|urlencode }}#info"/></svg><h2>About</h2><button class="win-min" type="button" aria-label="Collapse this window" aria-expanded="true"><span></span></button></div>
+  <div class="pane">
   <p class="small">Display timezone: {{ display_tz }} · Web UI password: {{ 'on' if ui_password else 'off (set UI_PASSWORD to enable)' }}</p>
   <form method="post" action="/rebuild"><button class="btn">Rebuild playlist and guide now</button></form>
+  </div>
 </section>
 {% endblock %}
 {% block scripts %}

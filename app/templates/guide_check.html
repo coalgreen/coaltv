@@ -2,19 +2,20 @@
 {% block title %}Guide check · CoalTV{% endblock %}
 {% block content %}
 <section class="card">
-  <h2>Guide check</h2>
+  <div class="bar"><svg class="px" aria-hidden="true"><use href="/static/icons.svg?v={{ version|urlencode }}#check"/></svg><h2>Guide check</h2><button class="win-min" type="button" aria-label="Collapse this window" aria-expanded="true"><span></span></button></div>
+  <div class="pane">
   <p class="muted small">Pick a channel to see your provider's guide for it next to exactly what CoalTV sends your apps,
     from 6 hours ago to 24 hours ahead, and where each entry comes from.</p>
   <input type="search" id="gc-q" placeholder="Part of a channel name, like NCAAF 03" autocomplete="off" spellcheck="false">
   <ul class="plain gc-results" id="gc-results"></ul>
+  </div>
 </section>
 
 <section class="card" id="gc-detail" hidden>
-  <div class="row between">
-    <h2 id="gc-name"></h2>
-    <button class="btn small" id="gc-refresh" type="button">Check again</button>
-  </div>
-  <p class="small muted" id="gc-meta"></p>
+  <div class="bar"><svg class="px" aria-hidden="true"><use href="/static/icons.svg?v={{ version|urlencode }}#tv"/></svg><h2 id="gc-name"></h2><button class="win-min" type="button" aria-label="Collapse this window" aria-expanded="true"><span></span></button></div>
+  <div class="pane">
+  <div class="row between nowrap"><p class="small muted" id="gc-meta"></p>
+    <button class="btn small" id="gc-refresh" type="button">Check again</button></div>
   <div class="banner warn small" id="gc-stale" hidden><span id="gc-stale-text"></span>
     <button class="btn small" type="button" id="gc-download">Download guide now</button></div>
   <p class="gc-verdict" id="gc-verdict"></p>
@@ -31,6 +32,7 @@
         <span class="src src-coaltv">CoalTV</span> made by CoalTV</p>
       <table class="gc-table small" id="gc-ours"></table>
     </div>
+  </div>
   </div>
 </section>
 {% endblock %}

@@ -5,10 +5,8 @@
 {% endif %}
 
 <section class="card">
-  <div class="row between">
-    <h2>Your links</h2>
-    <span class="muted">{{ out_count }} channels in the playlist</span>
-  </div>
+  <div class="bar"><svg class="px" aria-hidden="true"><use href="/static/icons.svg?v={{ version|urlencode }}#link"/></svg><h2>Your links</h2><button class="win-min" type="button" aria-label="Collapse this window" aria-expanded="true"><span></span></button></div>
+  <div class="pane">
   <p class="muted">Use these in your IPTV app instead of the provider links. They only change if you regenerate the token in Settings.</p>
   <div class="link-row"><label>Playlist (M3U)</label><input readonly value="{{ urls.m3u }}"><button class="btn" data-copy="{{ urls.m3u }}">Copy</button></div>
   <div class="link-row"><label>Guide (XMLTV)</label><input readonly value="{{ urls.epg }}"><button class="btn" data-copy="{{ urls.epg }}">Copy</button></div>
@@ -19,35 +17,33 @@
   <div class="link-row"><label>Username</label><input readonly value="{{ urls.xtream.username }}"><button class="btn" data-copy="{{ urls.xtream.username }}">Copy</button></div>
   <div class="link-row"><label>Password</label><input readonly value="{{ urls.xtream.password }}"><button class="btn" data-copy="{{ urls.xtream.password }}">Copy</button></div>
   {% if build %}
-  <p class="muted small">Last built {{ build.built_at|ago }}: {{ build.playlist_channels }} channels,
+  <p class="muted small build-note">Last built {{ build.built_at|ago }}: {{ build.playlist_channels }} channels,
     {{ build.with_guide }} with real guide data, {{ build.dummy_channels }} using the dummy guide.{% if build.event_titles %}{% set et = build.event_titles %}{% if et.espn or et.provider or et.name %}
     Game channels: {{ et.espn }} matched on ESPN, {{ et.provider }} from the provider's guide, {{ et.name }} from the channel name only.{% endif %}{% endif %}{% if build.gaps_filled %}
     {{ build.gaps_filled }} channels had gaps in the provider's guide filled in.{% endif %}</p>
   {% endif %}
+  <div class="status"><span class="grow">{{ out_count }} channels in the playlist</span>{% if build %}<span>Built {{ build.built_at|ago }}</span>{% endif %}</div>
+  </div>
 </section>
 
 <section class="card" id="conn-card">
-  <div class="row between">
-    <h2>Connections</h2>
-    <div class="row">
-      <span class="muted small" id="conn-checked"></span>
-      <button class="btn small" id="conn-check">Check now</button>
-    </div>
-  </div>
+  <div class="bar"><svg class="px" aria-hidden="true"><use href="/static/icons.svg?v={{ version|urlencode }}#plug"/></svg><h2>Connections</h2><button class="win-min" type="button" aria-label="Collapse this window" aria-expanded="true"><span></span></button></div>
+  <div class="pane">
   <div id="conn-list" class="conn-list"><p class="muted small">Checking with your providers…</p></div>
   <details class="recent-starts" id="recent-box" hidden>
     <summary class="small">Channels started through the Xtream login</summary>
     <ul class="plain small" id="recent-list"></ul>
   </details>
+  <div class="status"><span class="grow" id="conn-checked"></span><button class="btn small" id="conn-check">Check now</button></div>
+  </div>
 </section>
 
 <section class="card">
-  <div class="row between">
-    <h2>Providers</h2>
-    <div class="row">
+  <div class="bar"><svg class="px" aria-hidden="true"><use href="/static/icons.svg?v={{ version|urlencode }}#folder"/></svg><h2>Providers</h2><button class="win-min" type="button" aria-label="Collapse this window" aria-expanded="true"><span></span></button></div>
+  <div class="pane">
+  <div class="row tools">
       <form method="post" action="/refresh-all"><button class="btn">Refresh all</button></form>
       <a class="btn primary" href="/providers/new">Add provider</a>
-    </div>
   </div>
   {% if not providers %}
     <p>No providers yet. Add your first Xtream provider to get started.</p>
@@ -85,16 +81,19 @@
     </div>
   {% endfor %}
   </div>
+  </div>
 </section>
 
 <section class="card">
-  <h2>Recent activity</h2>
+  <div class="bar"><svg class="px" aria-hidden="true"><use href="/static/icons.svg?v={{ version|urlencode }}#note"/></svg><h2>Recent activity</h2><button class="win-min" type="button" aria-label="Collapse this window" aria-expanded="true"><span></span></button></div>
+  <div class="pane">
   {% if not events %}<p class="muted">Nothing yet.</p>{% endif %}
-  <ul class="events">
+  <ul class="events sunk">
   {% for e in events %}
     <li class="ev-{{ e.kind }}"><span class="muted small">{{ e.ts|local_time }}</span> {{ e.message }}</li>
   {% endfor %}
   </ul>
+  </div>
 </section>
 {% endblock %}
 {% block scripts %}<script src="/static/connections.js?v={{ version|urlencode }}"></script>

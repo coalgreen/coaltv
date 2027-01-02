@@ -7,23 +7,45 @@
   <link rel="icon" href="/static/favicon.ico?v={{ version|urlencode }}" sizes="32x32">
   <link rel="icon" href="/static/logo.svg?v={{ version|urlencode }}" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png?v={{ version|urlencode }}">
+  <script>try { document.documentElement.dataset.scheme = localStorage.getItem('scheme') || 'coal'; } catch (e) {}</script>
   <link rel="stylesheet" href="/static/style.css?v={{ version|urlencode }}">
 </head>
 <body>
-  <header class="top">
-    <a class="brand" href="/"><img src="/static/logo.svg?v={{ version|urlencode }}" alt="" width="32" height="32">CoalTV</a>
-    <nav>
-      <a href="/" class="{{ 'on' if request.url.path == '/' }}">Dashboard</a>
-      <a href="/dummy" class="{{ 'on' if request.url.path.startswith('/dummy') }}">Dummy EPG</a>
-      <a href="/games" class="{{ 'on' if request.url.path.startswith('/games') }}">Games</a>
-      <a href="/guide-check" class="{{ 'on' if request.url.path.startswith('/guide-check') }}">Guide check</a>
-      <a href="/settings" class="{{ 'on' if request.url.path.startswith('/settings') }}">Settings</a>
-    </nav>
-  </header>
   <main>
     {% block content %}{% endblock %}
   </main>
-  <footer>CoalTV {{ version }}</footer>
+  <footer class="taskbar">
+    <details class="start" id="start">
+      <summary><img src="/static/logo.svg?v={{ version|urlencode }}" alt="" width="24" height="24">CoalTV</summary>
+      <div class="menu">
+        <div class="spine"><span>CoalTV</span></div>
+        <nav aria-label="Menu">
+      <a href="/"{{ ' class="on" aria-current="page"'|safe if request.url.path == '/' }}><svg class="px" aria-hidden="true"><use href="/static/icons.svg?v={{ version|urlencode }}#tv"/></svg><span>Dashboard</span></a>
+      <a href="/games"{{ ' class="on" aria-current="page"'|safe if request.url.path.startswith('/games') }}><svg class="px" aria-hidden="true"><use href="/static/icons.svg?v={{ version|urlencode }}#games"/></svg><span>Games</span></a>
+      <a href="/guide-check"{{ ' class="on" aria-current="page"'|safe if request.url.path.startswith('/guide-check') }}><svg class="px" aria-hidden="true"><use href="/static/icons.svg?v={{ version|urlencode }}#check"/></svg><span>Guide check</span></a>
+      <a href="/dummy"{{ ' class="on" aria-current="page"'|safe if request.url.path.startswith('/dummy') }}><svg class="px" aria-hidden="true"><use href="/static/icons.svg?v={{ version|urlencode }}#guide"/></svg><span>Dummy EPG</span></a>
+      <a href="/settings"{{ ' class="on" aria-current="page"'|safe if request.url.path.startswith('/settings') }}><svg class="px" aria-hidden="true"><use href="/static/icons.svg?v={{ version|urlencode }}#settings"/></svg><span>Settings</span></a>
+          <hr>
+          <a href="/providers/new"><svg class="px" aria-hidden="true"><use href="/static/icons.svg?v={{ version|urlencode }}#folder"/></svg><span>Add provider</span></a>
+          <form method="post" action="/refresh-all"><button><svg class="px" aria-hidden="true"><use href="/static/icons.svg?v={{ version|urlencode }}#refresh"/></svg><span>Refresh all providers</span></button></form>
+          <hr>
+          <small>{{ version }}</small>
+        </nav>
+      </div>
+    </details>
+    <nav class="tasks" aria-label="Pages">
+      <a href="/"{{ ' class="on" aria-current="page"'|safe if request.url.path == '/' }}><svg class="px" aria-hidden="true"><use href="/static/icons.svg?v={{ version|urlencode }}#tv"/></svg><span>Dashboard</span></a>
+      <a href="/games"{{ ' class="on" aria-current="page"'|safe if request.url.path.startswith('/games') }}><svg class="px" aria-hidden="true"><use href="/static/icons.svg?v={{ version|urlencode }}#games"/></svg><span>Games</span></a>
+      <a href="/guide-check"{{ ' class="on" aria-current="page"'|safe if request.url.path.startswith('/guide-check') }}><svg class="px" aria-hidden="true"><use href="/static/icons.svg?v={{ version|urlencode }}#check"/></svg><span>Guide check</span></a>
+      <a href="/dummy"{{ ' class="on" aria-current="page"'|safe if request.url.path.startswith('/dummy') }}><svg class="px" aria-hidden="true"><use href="/static/icons.svg?v={{ version|urlencode }}#guide"/></svg><span>Dummy EPG</span></a>
+      <a href="/settings"{{ ' class="on" aria-current="page"'|safe if request.url.path.startswith('/settings') }}><svg class="px" aria-hidden="true"><use href="/static/icons.svg?v={{ version|urlencode }}#settings"/></svg><span>Settings</span></a>
+    </nav>
+    <div class="tray">
+      <a id="tray-conn" href="/#conn-card" title="Connections in use"></a>
+      <button type="button" id="scheme" title="Switch between dark and classic gray"><svg class="px" aria-hidden="true"><use href="/static/icons.svg?v={{ version|urlencode }}#picture"/></svg></button>
+      <time id="clock"></time>
+    </div>
+  </footer>
   <div id="toast" class="toast" hidden></div>
   <script src="/static/app.js?v={{ version|urlencode }}"></script>
   {% block scripts %}{% endblock %}

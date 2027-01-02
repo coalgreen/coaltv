@@ -49,3 +49,56 @@ document.addEventListener('click', async (e) => {
   }
   toast('Copied');
 });
+
+// ---- windows: collapse to the title bar, remembered per page in this browser
+document.querySelectorAll('.card').forEach((win, i) => {
+  const btn = win.querySelector('.win-min');
+  if (!btn) return;
+  const key = `win:${location.pathname}:${win.id || i}`;
+  const set = (closed) => {
+    win.classList.toggle('rolled', closed);
+    btn.setAttribute('aria-expanded', String(!closed));
+    btn.setAttribute('aria-label', closed ? 'Open this window' : 'Collapse this window');
+  };
+  let closed = false;
+  try { closed = localStorage.getItem(key) === '1'; } catch (e) { /* storage off */ }
+  set(closed);
+  const flip = () => {
+    closed = !closed;
+    set(closed);
+    try { closed ? localStorage.setItem(key, '1') : localStorage.removeItem(key); } catch (e) { /* storage off */ }
+  };
+  btn.addEventListener('click', flip);
+  win.querySelector('.bar').addEventListener('dblclick', (e) => { if (!e.target.closest('button')) flip(); });
+});
+
+// ---- taskbar: menu, clock, connections, color scheme
+(function () {
+  const start = document.getElementById('start');
+  if (!start) return;
+  document.addEventListener('click', (e) => { if (start.open && !start.contains(e.target)) start.open = false; });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && start.open) { start.open = false; start.querySelector('summary').focus(); }
+  });
+
+  const clock = document.getElementById('clock');
+  const tick = () => { clock.textContent = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); };
+  tick();
+  setInterval(tick, 10000);
+
+  const tray = document.getElementById('tray-conn');
+  async function conns() {
+    const d = await getJSON('/api/connections');
+    tray.innerHTML = ((d && d.providers) || []).filter(p => p.active !== null && !p.error).map(p =>
+      `<span class="lamp lvl-${esc(p.level)}" title="${esc(p.name)}: ${esc(p.active)}${p.max ? ` of ${esc(p.max)}` : ''} in use"><i></i>${esc(p.label || p.name)} ${esc(p.active)}${p.max ? `/${esc(p.max)}` : ''}</span>`).join('');
+    tray.hidden = !tray.innerHTML;
+  }
+  conns();
+  setInterval(() => { if (!document.hidden) conns(); }, 30000);
+
+  document.getElementById('scheme').addEventListener('click', () => {
+    const next = document.documentElement.dataset.scheme === 'classic' ? 'coal' : 'classic';
+    document.documentElement.dataset.scheme = next;
+    try { localStorage.setItem('scheme', next); } catch (e) { /* storage off */ }
+  });
+})();

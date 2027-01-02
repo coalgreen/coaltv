@@ -10,9 +10,10 @@
 {% set anchor = p.anchor_category_id %}
 
 <section class="card">
+  <div class="bar"><svg class="px" aria-hidden="true"><use href="/static/icons.svg?v={{ version|urlencode }}#folder"/></svg><h2>{{ p.name }} <span class="muted">groups</span></h2><button class="win-min" type="button" aria-label="Collapse this window" aria-expanded="true"><span></span></button></div>
+  <div class="pane">
   <div class="row between">
     <div>
-      <h2>{{ p.name }} <span class="muted">groups</span></h2>
       <p class="muted small"><span id="shown-count">{{ present|selectattr('enabled')|list|length }}</span> of {{ present|length }} shown ·
         lineup refreshed {{ p.last_refresh|ago }}{% if p.last_error %} · <span class="error">{{ p.last_error }}</span>{% endif %}</p>
     </div>
@@ -60,7 +61,7 @@
     <p class="muted">No groups yet. If you just added this provider, give it a moment and reload.</p>
   {% endif %}
 
-  <ul class="groups" id="groups" data-pid="{{ p.id }}">
+  <ul class="groups sunk" id="groups" data-pid="{{ p.id }}">
   {% for g in present %}
     {% set is_anchor = (g.category_id == anchor) %}
     <li class="group {{ 'on' if g.enabled else 'off' }} {{ 'anchor' if is_anchor }}"
@@ -93,6 +94,7 @@
     <ul class="plain">{% for g in missing %}<li>{{ g.name }} <span class="muted small">({{ 'shown' if g.enabled else 'hidden' }}, last seen {{ g.last_seen|ago }})</span></li>{% endfor %}</ul>
   </details>
   {% endif %}
+  </div>
 </section>
 {% endblock %}
 {% block scripts %}

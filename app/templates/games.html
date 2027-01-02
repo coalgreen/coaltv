@@ -2,16 +2,11 @@
 {% block title %}Games · CoalTV{% endblock %}
 {% block content %}
 <section class="card">
-  <div class="row between">
-    <h2>Games</h2>
-    <div class="row">
-      <span class="muted small">As of the last guide build, {{ built_at|ago }}</span>
-      <button class="btn small" type="button" id="games-rebuild">Update now</button>
-    </div>
-  </div>
+  <div class="bar"><svg class="px" aria-hidden="true"><use href="/static/icons.svg?v={{ version|urlencode }}#games"/></svg><h2>Games</h2><button class="win-min" type="button" aria-label="Collapse this window" aria-expanded="true"><span></span></button></div>
+  <div class="pane">
   <p class="muted small">Every channel with a game in its name, and where its guide comes from. Live games are re-checked
     on ESPN every 10 minutes.</p>
-  <div class="chips" id="games-filter">
+  <div class="tabs" id="games-filter">
     <button type="button" class="chip on" data-show="all">All <span>{{ games|length }}</span></button>
     <button type="button" class="chip" data-show="live">Live <span>{{ counts.live }}</span></button>
     <button type="button" class="chip" data-show="upcoming">Upcoming <span>{{ counts.upcoming }}</span></button>
@@ -20,7 +15,7 @@
       Not on ESPN <span>{{ unmatched }}</span></button>
   </div>
   {% if not games %}<p class="muted">No game channels right now. They show up when a channel's name has a game and a time.</p>{% endif %}
-  <ul class="plain games" id="games-list">
+  <ul class="plain games sunk" id="games-list">
   {% for g in games %}
     <li class="game game-{{ g.when }}" data-when="{{ g.when }}" data-espn="{{ '1' if g.title_from == 'espn' else '0' }}">
       {% if g.thumb %}<img class="game-art" src="{{ g.thumb }}" alt="" loading="lazy">{% else %}<div class="game-art none"><img src="/static/logo.svg?v={{ version|urlencode }}" alt=""></div>{% endif %}
@@ -39,10 +34,13 @@
         {% if g.title_from != 'espn' %}<div class="muted">{{ g.espn_reason or ('no league in the name' if not g.league else 'not found on ESPN') }}</div>{% endif %}
         <a href="/guide-check?ch={{ g.channel_id }}">check guide</a>
       </div>
-      {% if g.when == 'live' %}<span class="burn" data-start="{{ g.start }}" data-end="{{ g.end }}"></span>{% endif %}
+      {% if g.when == 'live' %}<span class="burn-track" title="How far into its guide slot the game is"><span class="burn" data-start="{{ g.start }}" data-end="{{ g.end }}"></span></span>{% endif %}
     </li>
   {% endfor %}
   </ul>
+  <div class="status"><span>{{ games|length }} games</span><span>{{ counts.live }} live</span><span class="grow">Guide built {{ built_at|ago }}</span>
+    <button class="btn small" type="button" id="games-rebuild">Update now</button></div>
+  </div>
 </section>
 {% endblock %}
 {% block scripts %}

@@ -2,7 +2,8 @@
 {% block title %}Dummy EPG · CoalTV{% endblock %}
 {% block content %}
 <section class="card">
-  <h2>Dummy guide</h2>
+  <div class="bar"><svg class="px" aria-hidden="true"><use href="/static/icons.svg?v={{ version|urlencode }}#guide"/></svg><h2>Dummy guide</h2><button class="win-min" type="button" aria-label="Collapse this window" aria-expanded="true"><span></span></button></div>
+  <div class="pane">
   <p class="muted">Channels with no guide data from the provider get a made-up guide. If the channel name contains an
     event and a time (like <code>PPV 01: UFC 300 12/21 7PM ET</code>), the guide shows "Upcoming: UFC 300" until it
     starts, then the event, then "Ended" (games on ESPN) or the channel's plain name. Rules are tried top to bottom; the first match wins.</p>
@@ -13,10 +14,12 @@
     </label>
     <div id="test-out" class="small muted">Type a name to see how it's read.</div>
   </div>
+  </div>
 </section>
 
 <section class="card">
-  <h2>Rules</h2>
+  <div class="bar"><svg class="px" aria-hidden="true"><use href="/static/icons.svg?v={{ version|urlencode }}#rules"/></svg><h2>Rules</h2><button class="win-min" type="button" aria-label="Collapse this window" aria-expanded="true"><span></span></button></div>
+  <div class="pane">
   <p class="muted small">Regular expressions with named parts: <code>title</code>, <code>month</code> or
     <code>monthname</code>, <code>day</code>, <code>year</code>, <code>hour</code> (required), <code>minute</code>,
     <code>ampm</code>, <code>tz</code> (ET, PT, UK…). Times without a <code>tz</code> use the source timezone below.</p>
@@ -38,10 +41,12 @@
     <div class="row"><input name="name" placeholder="New rule name" class="rule-name"><span class="spacer"></span><button class="btn small primary">Add rule</button></div>
     <textarea name="pattern" rows="2" spellcheck="false" class="mono pattern" placeholder="(?P<title>.*?)\s+(?P<hour>\d{1,2})(?P<ampm>pm|am)" required></textarea>
   </form>
+  </div>
 </section>
 
 <section class="card">
-  <h2>Options</h2>
+  <div class="bar"><svg class="px" aria-hidden="true"><use href="/static/icons.svg?v={{ version|urlencode }}#settings"/></svg><h2>Options</h2><button class="win-min" type="button" aria-label="Collapse this window" aria-expanded="true"><span></span></button></div>
+  <div class="pane">
   <form method="post" action="/dummy/settings" class="grid-form">
     <label>Source timezone <input name="dummy_source_tz" value="{{ settings.dummy_source_tz }}">
       <span class="hint">The timezone your provider writes times in. Usually America/New_York.</span></label>
@@ -76,13 +81,12 @@
     <div><button class="btn primary">Save options</button></div>
   </form>
   <p class="muted small">Times are shown in {{ display_tz }} (set with the TZ environment variable).</p>
+  </div>
 </section>
 
 <section class="card" id="art-cache">
-  <div class="row between">
-    <h2>Matchup picture cache</h2>
-    <span class="muted small">Kept 14 days, then removed automatically</span>
-  </div>
+  <div class="bar"><svg class="px" aria-hidden="true"><use href="/static/icons.svg?v={{ version|urlencode }}#picture"/></svg><h2>Matchup picture cache</h2><button class="win-min" type="button" aria-label="Collapse this window" aria-expanded="true"><span></span></button></div>
+  <div class="pane">
   <p class="small" id="cache-total">Loading…</p>
   <table class="cache-table small" id="cache-buckets"></table>
   <div class="row cache-clear">
@@ -96,10 +100,13 @@
     <button class="btn" id="cache-clear" type="button">Clear</button>
     <span class="muted small">Cleared pictures are fetched again from game-thumbs when an app next asks for them.</span>
   </div>
+  <div class="status"><span class="grow">Kept 14 days, then removed automatically</span></div>
+  </div>
 </section>
 
 <section class="card">
-  <h2>Your channels without a guide <span class="muted small">({{ total_no_epg }}{% if total_no_epg > 200 %}, first 200 shown{% endif %})</span></h2>
+  <div class="bar"><svg class="px" aria-hidden="true"><use href="/static/icons.svg?v={{ version|urlencode }}#tv"/></svg><h2>Your channels without a guide <span class="muted small">({{ total_no_epg }}{% if total_no_epg > 200 %}, first 200 shown{% endif %})</span></h2><button class="win-min" type="button" aria-label="Collapse this window" aria-expanded="true"><span></span></button></div>
+  <div class="pane">
   {% if not preview %}<p class="muted">Every channel in your playlist has guide data from its provider. 🎉</p>{% endif %}
   <table class="preview">
     <thead><tr><th>Channel</th><th>Group</th><th>In the guide</th><th>Starts</th></tr></thead>
@@ -113,6 +120,7 @@
     {% endfor %}
     </tbody>
   </table>
+  </div>
 </section>
 {% endblock %}
 {% block scripts %}
